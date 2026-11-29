@@ -2,7 +2,6 @@ import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
 import { mediaUrl } from "@/lib/utils";
-import { PATRONS, OFFICIAL_SUPPLIERS } from "@/data/sponsors";
 
 export interface SponsorEntry {
   name: string;
@@ -18,11 +17,13 @@ export interface Sponsors {
   officialSuppliers: SponsorEntry[];
 }
 
+// Empty when nothing is saved or the read fails: the made-up company names that used to fill these
+// (Seabrook Water, Northcliffe Bank and others) would have shown in the footer on every page.
 const FALLBACK: Sponsors = {
   pageTitle: "Patrons & Suppliers",
   pageDescription: "The patrons and official suppliers who support The Legs Open.",
-  patrons: PATRONS.map((name) => ({ name })),
-  officialSuppliers: OFFICIAL_SUPPLIERS.map((name) => ({ name })),
+  patrons: [],
+  officialSuppliers: [],
 };
 
 async function fetchSponsors(): Promise<Sponsors> {
@@ -35,7 +36,7 @@ async function fetchSponsors(): Promise<Sponsors> {
         logoUrl: mediaUrl(entry.logo),
         websiteUrl: entry.websiteUrl ?? undefined,
       }))
-    : PATRONS.map((name) => ({ name }));
+    : [];
 
   const officialSuppliers = settings.officialSuppliers?.length
     ? settings.officialSuppliers.map((entry) => ({
@@ -43,7 +44,7 @@ async function fetchSponsors(): Promise<Sponsors> {
         logoUrl: mediaUrl(entry.logo),
         websiteUrl: entry.websiteUrl ?? undefined,
       }))
-    : OFFICIAL_SUPPLIERS.map((name) => ({ name }));
+    : [];
 
   return {
     pageEyebrow: settings.pageEyebrow ?? undefined,
