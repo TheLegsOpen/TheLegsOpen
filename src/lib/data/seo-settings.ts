@@ -36,22 +36,25 @@ const DEFAULTS: SEOSettings = {
       "The home of The Legs Open — championship news, tee times, leaderboards and results since 2013.",
   },
   leaderboard: { title: "Leaderboard", description: "Live scoring for The Legs Open — Main, Stableford and Scratch competitions." },
-  teeTimes: { title: "Tee Times", description: "Round-by-round tee times for The Legs Open at Seabrook Old Course." },
+  teeTimes: { title: "Tee Times", description: "Tee times for every round of The Legs Open, grouped by day." },
   records: { title: "Records & Statistics", description: "Records and statistics from the full history of The Legs Open." },
   statistics: { title: "Statistics", description: "Nett and Scratch scoring statistics by hole par for The Legs Open." },
   field: { title: "Field", description: "The full field of players competing at The Legs Open." },
   venues: { title: "Venues", description: "Every course to have hosted The Legs Open." },
   liveBlog: { title: "Live Blog", description: "Live updates from The Legs Open — birdies, bogeys and lead changes as they happen." },
   latest: { title: "Latest News", description: "News, features and the greatest stories from The Legs Open." },
-  previousOpens: { title: "Previous Opens", description: "The full roll of honour for The Legs Open, since 1948." },
+  previousOpens: { title: "Previous Opens", description: "The full roll of honour for The Legs Open, since 2013." },
   club: {
     title: "The Clubhouse",
-    description: "Free membership with priority access to news, a members' newsletter, and championship week invitations.",
+    description: "News and updates from The Legs Open.",
   },
   patrons: { title: "Patrons & Suppliers", description: "The patrons and official suppliers who support The Legs Open." },
   careers: { title: "Careers", description: "Work at The Legs Open — year-round and championship week roles." },
-  media: { title: "Media Centre", description: "Press accreditation, media contacts and resources for The Legs Open." },
-  contact: { title: "Contact Us", description: "Get in touch with The Legs Open ticket office, membership team, or media centre." },
+  media: {
+    title: "Media Centre",
+    description: "Press and media enquiries for The Legs Open, including accreditation, go through @thelegsopen on Instagram.",
+  },
+  contact: { title: "Contact Us", description: "Get in touch with The Legs Open through @thelegsopen on Instagram." },
 };
 
 // Fetched via generateMetadata on essentially every page -- same connection-pressure reasoning as
