@@ -31,7 +31,7 @@ export const SEOSettings: GlobalConfig = {
           type: "textarea",
           label: "Description",
           defaultValue:
-            "The home of The Legs Open — championship news, tickets & hospitality, tee times, leaderboards and the story of the game's most storied links championship.",
+            "The home of The Legs Open — championship news, tee times, leaderboards and results since 2013.",
         },
       ],
     },

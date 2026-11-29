@@ -3,7 +3,7 @@ export const SITE = {
   shortName: "Legs Open",
   tagline: "Golf's original walk down the fairway.",
   description:
-    "The home of The Legs Open — championship news, tickets & hospitality, tee times, leaderboards and the story of the game's most storied links championship.",
+    "The home of The Legs Open — championship news, tee times, leaderboards and results since 2013.",
   url: "https://thelegsopen.com",
   currentYear: 2026,
   nextVenue: "Seabrook Old Course",

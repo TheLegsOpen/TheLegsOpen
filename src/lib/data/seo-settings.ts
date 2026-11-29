@@ -33,7 +33,7 @@ const DEFAULTS: SEOSettings = {
   home: {
     title: "The Legs Open | Golf's original walk down the fairway.",
     description:
-      "The home of The Legs Open — championship news, tickets & hospitality, tee times, leaderboards and the story of the game's most storied links championship.",
+      "The home of The Legs Open — championship news, tee times, leaderboards and results since 2013.",
   },
   leaderboard: { title: "Leaderboard", description: "Live scoring for The Legs Open — Main, Stableford and Scratch competitions." },
   teeTimes: { title: "Tee Times", description: "Round-by-round tee times for The Legs Open at Seabrook Old Course." },
