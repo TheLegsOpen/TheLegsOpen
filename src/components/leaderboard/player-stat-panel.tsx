@@ -51,6 +51,13 @@ function StatValue({ row, useParColoring, label }: { row: StatRow | undefined; u
   );
 }
 
+/** "NR" and "WD" come from the popup for a no-return or withdrawn card, which has no Strokes Gained figure. */
+function strokesGainedLabel(thru: string): string {
+  if (thru === "NR") return "No return";
+  if (thru === "WD") return "Withdrawn";
+  return `Thru ${formatThru(thru)} of 18 holes`;
+}
+
 function formatThru(thru: string): string {
   if (thru === "F") return "18";
   if (thru === "-") return "0";
@@ -104,7 +111,7 @@ function ScoringCards({
         <StatValue row={bounceBack} label="Bounce Back" />
       </StatCard>
       <StatCard title="Strokes Gained">
-        <StatValue row={strokesGained} useParColoring label={`Thru ${formatThru(thru)} of 18 holes`} />
+        <StatValue row={strokesGained} useParColoring label={strokesGainedLabel(thru)} />
       </StatCard>
     </div>
   );

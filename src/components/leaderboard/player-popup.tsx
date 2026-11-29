@@ -184,8 +184,8 @@ export function PlayerPopup({
                 drivingCategories={drivingCategories}
                 approachCategories={approachCategories}
                 puttingCategories={puttingCategories}
-                mainThru={main.thru}
-                scratchThru={scratch?.thru ?? "-"}
+                mainThru={main.withdrawn ? "WD" : main.noReturn ? "NR" : main.thru}
+                scratchThru={scratch?.withdrawn ? "WD" : scratch?.noReturn ? "NR" : (scratch?.thru ?? "-")}
               />
             </div>
           ) : null}
