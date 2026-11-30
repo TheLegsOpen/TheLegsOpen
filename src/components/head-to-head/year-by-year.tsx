@@ -36,6 +36,16 @@ export interface YearRow {
  */
 export function YearByYearRows({ rows, nameA, nameB }: { rows: YearRow[]; nameA: string; nameB: string }) {
   const [open, setOpen] = useState<number | null>(null);
+  // The result names the winner, "Spiers 1 Up", rather than reading from the first player's side:
+  // "Lost 1 Up" beside the other player's shaded finish read as though he were the one down. The
+  // full name when both share a surname (the two Findlays).
+  const sameSurname = splitSurnameFirst(nameA).surname === splitSurnameFirst(nameB).surname;
+  const shortName = (name: string) => (sameSurname ? name : splitSurnameFirst(name).surname);
+  const resultText = (match: MatchPlayCard) => {
+    const { outcome, label } = match.result;
+    if (outcome === "halved") return label;
+    return `${shortName(outcome === "won" ? nameA : nameB)} ${label.replace(/^(Won|Lost) /, "")}`;
+  };
   return (
     <tbody>
       {rows.map((row) => {
@@ -64,7 +74,7 @@ export function YearByYearRows({ rows, nameA, nameB }: { rows: YearRow[]; nameA:
                     className="inline-flex items-center gap-1.5 whitespace-nowrap font-bold tabular-nums"
                   >
                     {/* In the winner's colour, as the score on the card it opens. */}
-                    <span className={outcome === "won" ? PLAYER.a.text : outcome === "lost" ? PLAYER.b.text : "text-muted-foreground"}>{row.match.result.label}</span>
+                    <span className={outcome === "won" ? PLAYER.a.text : outcome === "lost" ? PLAYER.b.text : "text-muted-foreground"}>{resultText(row.match)}</span>
                     <ChevronDown className={cn("h-4 w-4 text-primary transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
                   </button>
                 ) : (

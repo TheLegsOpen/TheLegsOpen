@@ -3,7 +3,7 @@ import type { HoleScore } from "@/lib/data/scorecards";
 export interface MatchPlayResult {
   /** From the first player's side: won, lost, or all square. */
   outcome: "won" | "lost" | "halved";
-  /** "Won 3 & 2", "Lost 1 Down", "A/S". */
+  /** "Won 3 & 2", "Lost 1 Up", "A/S". */
   label: string;
 }
 
@@ -14,9 +14,8 @@ export interface MatchPlayResult {
  * completed, it is halved.
  *
  * The match ends as soon as one player is more holes up than there are holes left -- "3 & 2" is
- * three up with two to play. A match still alive on the 18th ends "Won 1 Up" for the winner and
- * "Lost 1 Down" for the loser, golf's own way of writing a match decided on the last hole, and
- * level after 18 is all square.
+ * three up with two to play. A match still alive on the 18th ends "1 Up" / "2 Up", golf's own
+ * way of writing a match decided on the last hole, and level after 18 is all square.
  *
  * Returns undefined when either card has no hole-by-hole scores to play the match from.
  */
@@ -56,11 +55,10 @@ export function matchPlayHoles(a: HoleScore[] | undefined, b: HoleScore[] | unde
     const left = count - (i + 1);
     if (Math.abs(up) > left) {
       const margin = Math.abs(up);
-      const won = up > 0;
-      const score = left === 0 ? `${margin} ${won ? "Up" : "Down"}` : `${margin} & ${left}`;
+      const score = left === 0 ? `${margin} Up` : `${margin} & ${left}`;
       while (holes.length < count) holes.push("unplayed");
       return {
-        result: won ? { outcome: "won", label: `Won ${score}` } : { outcome: "lost", label: `Lost ${score}` },
+        result: up > 0 ? { outcome: "won", label: `Won ${score}` } : { outcome: "lost", label: `Lost ${score}` },
         holes,
         decidedOn: left === 0 ? undefined : i + 1,
       };

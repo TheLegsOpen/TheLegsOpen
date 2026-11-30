@@ -24,14 +24,14 @@ describe("matchPlayResult", () => {
     expect(matchPlayResult(card(level), b)).toEqual({ outcome: "lost", label: "Lost 2 & 1" });
   });
 
-  it("writes a match decided on the 18th as Up for the winner and Down for the loser", () => {
+  it("writes a match decided on the 18th as Up", () => {
     const a = card([...Array(17).fill(4), 3]);
     expect(matchPlayResult(a, card(level))).toEqual({ outcome: "won", label: "Won 1 Up" });
   });
 
   it("gives a picked-up hole to the other player", () => {
     const a = card([undefined, ...Array(17).fill(4)]);
-    expect(matchPlayResult(a, card(level))).toEqual({ outcome: "lost", label: "Lost 1 Down" });
+    expect(matchPlayResult(a, card(level))).toEqual({ outcome: "lost", label: "Lost 1 Up" });
   });
 
   it("returns nothing without hole-by-hole cards", () => {
@@ -54,7 +54,7 @@ describe("matchPlayHoles", () => {
   it("plays all 18 for a match decided on the last hole", () => {
     const b = card([...Array(17).fill(4), 3]);
     const m = matchPlayHoles(card(level), b)!;
-    expect(m.result.label).toBe("Lost 1 Down");
+    expect(m.result.label).toBe("Lost 1 Up");
     expect(m.decidedOn).toBeUndefined();
     expect(m.holes[17]).toBe("lost");
     expect(m.holes).not.toContain("unplayed");
