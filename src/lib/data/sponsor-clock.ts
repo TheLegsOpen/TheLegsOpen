@@ -26,7 +26,7 @@ const DEFAULTS: Omit<SponsorClock, "tagline"> = {
   name: "Meridian",
   faceColor: "#0E3D2C",
   clockFont: "display",
-  venueName: "Seabrook Old Course",
+  venueName: "The Legs Open",
 };
 
 async function fetchSponsorClock(): Promise<SponsorClock> {

@@ -1,7 +1,4 @@
-import { SITE } from "@/constants/site";
 import { hashSeed, seededRandom } from "@/lib/utils";
-import type { Player } from "@/types/player";
-import type { ChampionshipWinner } from "@/types/championship";
 
 /**
  * Deterministically synthesizes a plausible 18-hole score-relative-to-par
@@ -66,54 +63,6 @@ export function synthesizeMovement(seedKey: string): number {
   const rand = seededRandom(hashSeed(`${seedKey}-movement`) || 1);
   const magnitude = Math.round(rand() * 12);
   return rand() < 0.5 ? -magnitude : magnitude;
-}
-
-const ROTATION_VENUES = [
-  "St Brennan's",
-  "Seabrook Old Course",
-  "Marram Bay Links",
-  "Kirkwall Common",
-  "Cormorant Point",
-  "West Haven Links",
-];
-
-export interface PastResult {
-  year: number;
-  venueName: string;
-  finish: string;
-}
-
-/**
- * Deterministically synthesizes `player.previousOpens` past-year results
- * (the data model doesn't track a full results history). Cross-references
- * the real championship history (passed in, not imported here, so this
- * module stays free of server-only Payload imports for client components).
- */
-export function synthesizePastResults(player: Player, championshipHistory: ChampionshipWinner[]): PastResult[] {
-  if (player.previousOpens === 0) return [];
-
-  const rand = seededRandom(hashSeed(`${player.id}-history`) || 1);
-  const results: PastResult[] = [];
-
-  for (let i = 1; i <= player.previousOpens; i++) {
-    const year = SITE.currentYear - i;
-    const historyEntry = championshipHistory.find((entry) => entry.year === year);
-    const venueName = historyEntry?.venueName ?? ROTATION_VENUES[year % ROTATION_VENUES.length];
-
-    let finish: string;
-    if (historyEntry?.winnerName === player.name) {
-      finish = "Winner";
-    } else if (rand() < 0.12) {
-      finish = "CUT";
-    } else {
-      const position = Math.max(2, Math.round(rand() * 68));
-      finish = rand() < 0.4 ? `T${position}` : `${position}`;
-    }
-
-    results.push({ year, venueName, finish });
-  }
-
-  return results;
 }
 
 /**
