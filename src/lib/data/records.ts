@@ -8,7 +8,9 @@ import { clockLabel, largestLeadOnTheClock, type LeadOnTheClock } from "@/lib/da
 import { getEligibleStablefordChampion, getPlayoffs } from "@/lib/data/playoffs";
 import { playerSlug } from "@/lib/utils";
 import { championAfterNine, runningTotalsByPlayer } from "@/lib/data/championship-stats";
-import { getNettScoringCategories } from "@/lib/data/scoring-statistics";
+import { getNettScoringCategories, getToughestHoles } from "@/lib/data/scoring-statistics";
+import { getCourseDifficulty } from "@/lib/data/course-difficulty";
+import { toughestHoles as rankToughestHoles, type CourseDifficulty, type ToughHole } from "@/lib/course-difficulty";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
 import type { ChampionshipWinner } from "@/types/championship";
 import type { PlayoffResult } from "@/lib/data/playoffs";
@@ -150,6 +152,12 @@ export interface CourseHostCount {
   years: number[];
 }
 
+export interface ToughCourseEntry extends CourseDifficulty {
+  venueName: string;
+  venueSlug: string;
+  years: number[];
+}
+
 export interface InternationalWinnerEntry {
   year: number;
   name: string;
@@ -181,6 +189,9 @@ export interface RecordsData {
   oldestCompetitor: CompetitorAgeEntry[];
   youngestCompetitor: CompetitorAgeEntry[];
   courseHostCounts: CourseHostCount[];
+  /** Every venue, toughest first on nett: the same ranking as each venue page's Course Difficulty. */
+  toughestCourses: ToughCourseEntry[];
+  toughestHoles: ToughHole[];
   internationalWinners: InternationalWinnerEntry[];
 }
 
@@ -358,10 +369,11 @@ export async function computeAutoFacts(championship: ChampionshipWinner): Promis
 }
 
 export async function getRecords(): Promise<RecordsData> {
-  const [history, players, participation] = await Promise.all([
+  const [history, players, participation, difficulty] = await Promise.all([
     getChampionshipHistory(),
     getPlayers(),
     getAllScorecardParticipation(),
+    getCourseDifficulty(),
   ]);
 
   const payload = await getPayload({ config: configPromise });
@@ -371,6 +383,24 @@ export async function getRecords(): Promise<RecordsData> {
   const played: (ChampionshipWinner & { winnerName: string })[] = history.filter(
     (c): c is ChampionshipWinner & { winnerName: string } => Boolean(c.winnerName),
   );
+
+  // Every hole of every championship, nett and gross, for Toughest Holes.
+  const holesByYear = await Promise.all(
+    history
+      .filter((c) => c.completed)
+      .map(async (c) => {
+        const [nett, gross] = await Promise.all([getToughestHoles("nett", c.id), getToughestHoles("scratch", c.id)]);
+        return { year: c.year, venueName: c.venueName, venueSlug: c.venueSlug, nett, gross };
+      }),
+  );
+  const toughestHoles = rankToughestHoles(holesByYear);
+
+  const toughestCourses: ToughCourseEntry[] = [...difficulty]
+    .map(([venueSlug, d]) => {
+      const hosted = history.filter((c) => c.venueSlug === venueSlug && c.completed);
+      return { ...d, venueSlug, venueName: hosted[0]?.venueName ?? venueSlug, years: hosted.map((c) => c.year).sort((a, b) => a - b) };
+    })
+    .sort((a, b) => a.rank - b.rank || a.venueName.localeCompare(b.venueName));
 
   const autoFactsByYear = new Map<number, AutoFacts>();
   const frontNines: ScoreEntry[] = [];
@@ -645,6 +675,8 @@ export async function getRecords(): Promise<RecordsData> {
     oldestCompetitor,
     youngestCompetitor,
     courseHostCounts,
+    toughestCourses,
+    toughestHoles,
     internationalWinners,
   };
 }

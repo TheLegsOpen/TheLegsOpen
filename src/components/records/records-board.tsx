@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { CountryFlag } from "@/components/shared/country-flag";
 import { formatToPar } from "@/lib/leaderboard";
+import { formatAverageToPar } from "@/lib/career-summary";
+import { ordinal } from "@/lib/utils";
 import { formatAge } from "@/lib/data/records";
 import type { RecordsData, ChampionEntry } from "@/lib/data/records";
 
@@ -40,6 +42,13 @@ function RecordRow({ left, right, sub }: { left: ReactNode; right?: ReactNode; s
       {right !== undefined ? <span className="shrink-0 font-display font-bold tabular-nums">{right}</span> : null}
     </div>
   );
+}
+
+/** A hole's average to par to two places, "+3.71", as PGA Tour's Toughest Holes. */
+function holeToPar(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded === 0) return "E";
+  return rounded > 0 ? `+${rounded.toFixed(2)}` : rounded.toFixed(2);
 }
 
 /** One collapsible row per stat category, so a page covering 20+ records doesn't force everything open at once. */
@@ -83,6 +92,8 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
     oldestCompetitor,
     youngestCompetitor,
     courseHostCounts,
+    toughestCourses,
+    toughestHoles,
     internationalWinners,
   } = records;
 
@@ -351,6 +362,60 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
                     )
                   }
                   right={formatAge(e.age)}
+                />
+              ))
+            )}
+          </Category>
+        </Accordion>
+      </Section>
+
+      <Section
+        title="Toughest Courses & Holes"
+        description="The field's average to par, toughest first on nett, with gross beside it. Courses count completed rounds; holes count every time they were played."
+      >
+        <Accordion type="multiple">
+          <Category value="toughest-courses" title="Toughest courses" count={toughestCourses.length}>
+            {toughestCourses.length === 0 ? (
+              <Empty />
+            ) : (
+              toughestCourses.map((c) => (
+                <RecordRow
+                  key={c.venueSlug}
+                  left={
+                    <Link href={`/venues/${c.venueSlug}`} className="hover:underline">
+                      {c.tied ? "T" : ""}
+                      {ordinal(c.rank)} {c.venueName}
+                    </Link>
+                  }
+                  sub={`${c.years.join(", ")} · Gross ${formatAverageToPar(c.gross.average)} · ${c.gross.rounds} completed round${c.gross.rounds === 1 ? "" : "s"}`}
+                  right={c.nett ? formatAverageToPar(c.nett.average) : "—"}
+                />
+              ))
+            )}
+          </Category>
+          <Category value="toughest-holes" title="Toughest holes" count={toughestHoles.length}>
+            {toughestHoles.length === 0 ? (
+              <Empty />
+            ) : (
+              toughestHoles.map((h) => (
+                <RecordRow
+                  key={`${h.year}-${h.hole}`}
+                  left={
+                    <Link href={`/previous-opens/${h.year}`} className="hover:underline">
+                      {h.tied ? "T" : ""}
+                      {ordinal(h.rank)} {h.venueName}, {ordinal(h.hole)} hole
+                    </Link>
+                  }
+                  sub={[
+                    String(h.year),
+                    `Par ${h.par}`,
+                    h.yards ? `${h.yards} yards` : undefined,
+                    h.gross !== undefined ? `Gross ${holeToPar(h.gross)}` : undefined,
+                    `Played ${h.played} time${h.played === 1 ? "" : "s"}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  right={holeToPar(h.nett)}
                 />
               ))
             )}

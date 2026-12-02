@@ -66,12 +66,12 @@ export async function VenueDetail({ slug }: { slug: string }) {
   const courseGuide = await loadCourseGuide(venue.slug, championshipsChronological);
   const showCourseCard = courseGuide.imageCount > 0;
   // PGA Tour's Toughest Course: the field's average over every completed round played here, ranked
-  // against the other venues on gross.
+  // against the other venues on nett.
   const difficulty = (await getCourseDifficulty()).get(venue.slug);
   const difficultyFacts = difficulty
     ? [
-        { label: "Scoring Average Gross", value: formatAverageToPar(difficulty.gross.average) },
         ...(difficulty.nett ? [{ label: "Scoring Average Nett", value: formatAverageToPar(difficulty.nett.average) }] : []),
+        { label: "Scoring Average Gross", value: formatAverageToPar(difficulty.gross.average) },
         { label: "Toughest Course", value: `${difficulty.tied ? "T" : ""}${ordinal(difficulty.rank)} of ${difficulty.of}` },
       ]
     : [];
@@ -205,7 +205,7 @@ export async function VenueDetail({ slug }: { slug: string }) {
               </ul>
               <p className="font-sans text-[13px] leading-[18px] text-[#43524E]">
                 The field&apos;s average, to par, over {difficulty.gross.rounds} completed round{difficulty.gross.rounds === 1 ? "" : "s"} here.
-                Ranked against the other {difficulty.of - 1} venues on gross.
+                Ranked against the other {difficulty.of - 1} venues on nett.
               </p>
             </div>
           ) : null}
