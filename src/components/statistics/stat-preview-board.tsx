@@ -145,7 +145,7 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
           <PlayoffsBoard results={playoffs} onSelectPlayer={setSelectedPlayerId} />
         </div>
       ) : (
-        <div className="-mx-5 grid grid-cols-1 gap-5 sm:mx-0 md:grid-cols-2">
+        <div className="-mx-5 grid grid-cols-1 items-start gap-5 sm:mx-0 md:grid-cols-2">
           {categories.map((category) => (
             <StatPreviewCard
               key={category.key}
