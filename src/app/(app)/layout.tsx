@@ -5,6 +5,7 @@ import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { NewsTicker } from "@/components/layout/news-ticker";
 import { CookieBanner } from "@/components/layout/cookie-banner";
+import { BottomNav } from "@/components/layout/bottom-nav";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { SITE } from "@/constants/site";
 import { getSiteTheme, type FontPreset } from "@/lib/data/site-theme";
@@ -112,7 +113,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <style dangerouslySetInnerHTML={{ __html: themeStyle }} />
       </head>
-      <body className="flex min-h-screen flex-col font-sans antialiased">
+      {/* Padded at the foot below lg by the phone menu's height, so the bar never covers the footer. */}
+      <body className="flex min-h-screen flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-sans antialiased lg:pb-0">
         <MotionProvider>
           <a href="#main-content" className="skip-link">
             Skip to main content
@@ -132,6 +134,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             socialLinks={socialLinks}
             legalLinks={legalLinks}
           />
+          <BottomNav links={menu.topLinks} />
           <CookieBanner logoUrl={theme.logoUrl} {...cookieBannerText} />
         </MotionProvider>
       </body>
