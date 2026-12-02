@@ -1,17 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ChevronDown, ChevronRight } from "lucide-react";
-
-import { cn } from "@/lib/utils";
+import { ChevronDown } from "lucide-react";
 
 import { StatPreviewCard } from "@/components/statistics/stat-preview-card";
 import { ToughestHolesBoard } from "@/components/statistics/toughest-holes-board";
 import { PlayoffsBoard } from "@/components/statistics/playoffs-board";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
-import { previewCategories, type StatCategory } from "@/lib/statistics";
+import { orderCategories, type StatCategory } from "@/lib/statistics";
 import type { HoleToughnessRow } from "@/lib/data/scoring-statistics";
 import type { PlayoffResult } from "@/lib/data/playoffs";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
@@ -34,8 +31,6 @@ interface StatPreviewBoardProps {
   scratchEntries: CompetitionEntry[];
   /** Pass when showing a specific past championship (e.g. Previous Opens) -- see StatPreviewCard. */
   championshipYear?: number;
-  /** Two cards per row on desktop (the Statistics page). */
-  twoColumn?: boolean;
   /** A Player dropdown beside the category one, and My players starred. */
   playerFilter?: boolean;
 }
@@ -64,16 +59,14 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
     approachCategories,
     puttingCategories,
     championshipYear,
-    twoColumn = false,
     playerFilter = false,
   } = props;
   const [highlightId, setHighlightId] = useState<string>("");
   const [section, setSection] = useState<StatSection>("nett");
   const allCategories =
     section === "course" || section === "playoffs" ? [] : (props[SECTION_CATEGORIES[section]] as StatCategory[]);
-  // Nett and Scratch preview the headline eight of their nineteen; the rest are a link away.
-  const categories = section === "nett" || section === "scratch" ? previewCategories(allCategories, section) : allCategories;
-  const moreCount = allCategories.length - categories.length;
+  // Every stat in the section is on the page, Nett and Scratch with their headline eight first.
+  const categories = section === "nett" || section === "scratch" ? orderCategories(allCategories, section) : allCategories;
 
   const { favorites, toggleFavorite } = useFavorites();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -152,7 +145,7 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
           <PlayoffsBoard results={playoffs} onSelectPlayer={setSelectedPlayerId} />
         </div>
       ) : (
-        <div className={cn("-mx-5 sm:mx-0", twoColumn ? "grid grid-cols-1 gap-6 xl:grid-cols-2" : "flex flex-col gap-8")}>
+        <div className="-mx-5 grid grid-cols-1 gap-5 sm:mx-0 md:grid-cols-2">
           {categories.map((category) => (
             <StatPreviewCard
               key={category.key}
@@ -165,20 +158,6 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
           ))}
         </div>
       )}
-
-      {/* The explorer's own dropdown lists every stat in the section, so this opens it on the
-          first one the previews leave out. */}
-      {moreCount > 0 ? (
-        <Link
-          href={(() => {
-            const key = allCategories.find((c) => !categories.includes(c))?.key;
-            return championshipYear ? `/statistics/${key}?year=${championshipYear}` : `/statistics/${key}`;
-          })()}
-          className="inline-flex w-fit items-center gap-1 self-center rounded-full border border-surface-dark-foreground/30 px-5 py-2 text-sm font-bold uppercase tracking-wide text-surface-dark-foreground transition-colors hover:border-accent hover:text-accent"
-        >
-          {moreCount} more {section === "nett" ? "nett" : "scratch"} statistics <ChevronRight className="h-4 w-4" />
-        </Link>
-      ) : null}
 
       <PlayerPopup
         main={selectedMain}

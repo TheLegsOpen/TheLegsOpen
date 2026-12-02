@@ -14,9 +14,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LeaderboardView } from "@/components/leaderboard/leaderboard-view";
 import { TeeTimesView } from "@/components/tee-times/tee-times-view";
 import { StatPreviewBoard } from "@/components/statistics/stat-preview-board";
-import { ToughestHolesBoard } from "@/components/statistics/toughest-holes-board";
-import { StatBlock } from "@/components/venues/stat-block";
-import type { VenueStat } from "@/types/venue";
 import { LiveBlogFeed } from "@/components/live-blog/live-blog-feed";
 import { formatToPar } from "@/lib/leaderboard";
 import type { ChampionshipWinner } from "@/types/championship";
@@ -97,14 +94,11 @@ export function PreviousOpenView({
   autoFacts,
   results,
   relatedArticles = [],
-  venueStats = [],
 }: {
   championship: ChampionshipWinner;
   autoFacts: AutoFacts | undefined;
   results: PreviousOpenResults | undefined;
   relatedArticles?: Article[];
-  /** The course facts from the venue's admin entry, shown on the Course Statistics tab. */
-  venueStats?: VenueStat[];
 }) {
   const story = overviewStory(championship, autoFacts);
 
@@ -317,7 +311,7 @@ export function PreviousOpenView({
             </div>
           ) : (
             <Tabs defaultValue="leaderboard">
-              {/* Five labels are wider than a phone. On phones the list becomes a strip that swipes
+              {/* Four labels are wider than a phone. On phones the list becomes a strip that swipes
                   sideways inside itself, running to both screen edges, so the page never scrolls
                   sideways and every option stays one swipe away. From sm up it is the usual pill. */}
               <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -325,7 +319,6 @@ export function PreviousOpenView({
                   <TabsTrigger className="shrink-0" value="leaderboard">Leaderboard</TabsTrigger>
                   <TabsTrigger className="shrink-0" value="tee-times">Tee Times</TabsTrigger>
                   <TabsTrigger className="shrink-0" value="statistics">Statistics</TabsTrigger>
-                  <TabsTrigger className="shrink-0" value="course-statistics">Course Statistics</TabsTrigger>
                   <TabsTrigger className="shrink-0" value="live-blog">Live Blog</TabsTrigger>
                 </TabsList>
                 {hasReplay ? (
@@ -397,30 +390,6 @@ export function PreviousOpenView({
                 />
               </TabsContent>
   
-              {/* What the venue page's Course Statistics tab used to show, now per championship: the
-                  course facts from the venue's admin entry, then how this year's field scored on
-                  every hole, nett and scratch. */}
-              <TabsContent value="course-statistics" className="-mx-5 mt-6 flex flex-col gap-8 md:mx-0">
-                {venueStats.length > 0 ? (
-                  <div className="px-5 md:px-0">
-                    <StatBlock stats={venueStats} />
-                  </div>
-                ) : null}
-                {results.toughestHolesNett.length > 0 || results.toughestHolesScratch.length > 0 ? (
-                  <div className="flex flex-col gap-8 bg-surface-dark px-5 py-6 text-surface-dark-foreground md:p-8">
-                    <p className="text-sm text-surface-dark-foreground/60">
-                      How the field scored on every hole at {championship.venueName} in {championship.year}.
-                    </p>
-                    <div className="-mx-5 flex flex-col gap-8 md:mx-0">
-                      <ToughestHolesBoard title={`Course Scoring - Nett (${championship.year})`} rows={results.toughestHolesNett} />
-                      <ToughestHolesBoard title={`Course Scoring - Scratch (${championship.year})`} rows={results.toughestHolesScratch} />
-                    </div>
-                  </div>
-                ) : (
-                  <p className="px-5 text-sm text-muted-foreground md:px-0">Hole-by-hole scoring has not been recorded for {championship.year}.</p>
-                )}
-              </TabsContent>
-
               <TabsContent value="live-blog" className="-mx-5 mt-6 bg-surface-dark px-5 py-6 text-surface-dark-foreground md:mx-0 md:p-8">
                 <LiveBlogFeed
                   initialEntries={results.liveBlogPage.entries}

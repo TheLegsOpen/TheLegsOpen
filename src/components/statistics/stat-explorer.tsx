@@ -145,10 +145,10 @@ export function StatExplorer({
                 <span className="w-8 tabular-nums">
                   {row.unranked ? "—" : `${row.tied ? "T" : ""}${row.position}`}
                 </span>
-                <CountryFlag code={row.player.countryCode} className="h-3 w-4" />
                 <button type="button" onClick={() => setSelectedPlayerId(row.player.id)} className="font-medium hover:underline">
                   {surnameFirst(row.player.name)}
                 </button>
+                <CountryFlag code={row.player.countryCode} className="h-3 w-4" />
               </div>
               <span className={cn(TILE_CLASS, "text-xs", selected.useParColoring ? scorePillClass(row.value) : NEUTRAL_TILE_CLASS)}>
                 {row.display}

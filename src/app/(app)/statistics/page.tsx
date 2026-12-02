@@ -83,9 +83,10 @@ export default async function StatisticsPage() {
       />
 
       <div className="bg-surface-dark text-surface-dark-foreground">
-        <Container className="grid grid-cols-1 gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_320px] lg:items-start">
+        {/* theopen.com's 891 + 455 split, from wide screens only: below that the sidebar goes under the
+            cards, so the cards keep two to a row on a laptop and a tablet. */}
+        <Container className="grid grid-cols-1 gap-x-5 gap-y-10 py-12 sm:py-16 xl:grid-cols-main-side xl:items-start">
           <StatPreviewBoard
-            twoColumn
             playerFilter
             nettCategories={nettScoring}
             scratchCategories={scratchScoring}

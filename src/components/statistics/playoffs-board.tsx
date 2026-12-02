@@ -64,10 +64,10 @@ function PlayoffCard({ result, onSelectPlayer }: { result: PlayoffResult; onSele
                       )}
                     >
                       <span className="flex items-center gap-2 text-sm">
-                        <CountryFlag code={contender.player.countryCode} className="h-3 w-4" />
                         <button type="button" onClick={() => onSelectPlayer(contender.player.id)} className="hover:underline">
                           {surnameFirst(contender.player.name)}
                         </button>
+                        <CountryFlag code={contender.player.countryCode} className="h-3 w-4" />
                       </span>
                       <span className="text-sm font-bold tabular-nums">{contender.display}</span>
                     </div>
