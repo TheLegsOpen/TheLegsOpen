@@ -4,77 +4,11 @@ import Link from "next/link";
 import { ChevronRight, Star } from "lucide-react";
 
 import { CountryFlag } from "@/components/shared/country-flag";
-import { cn, ordinal, splitSurnameFirst, surnameFirst } from "@/lib/utils";
+import { cn, surnameFirst } from "@/lib/utils";
 import { scorePillClass, TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
 import type { StatCategory, StatRow } from "@/lib/statistics";
 
 const PREVIEW_COUNT = 3;
-
-/** A percentage stat ("62%") gets a ring chart in the leader's row; anything else does not. */
-function percentOf(display: string): number | undefined {
-  const match = display.trim().match(/^(\d+(?:\.\d+)?)%$/);
-  return match ? Math.min(100, Number(match[1])) : undefined;
-}
-
-function Ring({ percent }: { percent: number }) {
-  const r = 22;
-  const circumference = 2 * Math.PI * r;
-  return (
-    <svg viewBox="0 0 56 56" className="h-14 w-14 shrink-0" role="img" aria-label={`${percent}%`}>
-      <circle cx="28" cy="28" r={r} fill="none" strokeWidth="5" className="stroke-primary-foreground/15" />
-      <circle
-        cx="28"
-        cy="28"
-        r={r}
-        fill="none"
-        strokeWidth="5"
-        strokeLinecap="round"
-        className="stroke-accent"
-        strokeDasharray={`${(percent / 100) * circumference} ${circumference}`}
-        transform="rotate(-90 28 28)"
-      />
-      <text x="28" y="32" textAnchor="middle" className="fill-primary-foreground text-[11px] font-bold">
-        {Math.round(percent)}%
-      </text>
-    </svg>
-  );
-}
-
-/**
- * A first-placed row (one per player when first is tied), given theopen.com's treatment: on the dark card, a large ordinal and name
- * with the flag, a ring chart for a percentage stat, and the value in a large yellow box. The
- * other two places keep the slim yellow rows beneath.
- */
-function LeaderRow({ row, category, onSelectPlayer, picked = false }: { row: StatRow; category: StatCategory; onSelectPlayer: (playerId: string) => void; picked?: boolean }) {
-  const { surname, firstName } = splitSurnameFirst(row.player.name);
-  const percent = percentOf(row.display);
-  return (
-    <div className={cn("flex items-center gap-3 border-b border-surface-dark-foreground/15 bg-primary px-4 py-4 text-primary-foreground", picked && "ring-2 ring-inset ring-accent")}>
-      <span className="w-10 shrink-0 font-menu text-[20px] leading-none">
-        {row.tied ? "T" : ""}
-        {ordinal(row.position ?? 1)}
-      </span>
-      <button type="button" onClick={() => onSelectPlayer(row.player.id)} className="min-w-0 flex-1 text-left hover:underline">
-        <span className="block truncate font-menu text-[15px] leading-tight">{firstName}</span>
-        <span className="flex items-center gap-2 font-menu text-[20px] font-bold uppercase leading-none sm:text-[22px]">
-          <span className="truncate">{surname}</span>
-          <CountryFlag code={row.player.countryCode} className="h-3.5 w-5 shrink-0" />
-        </span>
-      </button>
-      {percent !== undefined ? <Ring percent={percent} /> : null}
-      <span
-        className={cn(
-          "shrink-0 px-3 py-2 font-menu font-bold tabular-nums leading-none",
-          // A long figure ("38.9% (7/18)") at full size left a phone's surname "LEISE...".
-          row.display.length > 6 ? "text-[15px]" : "text-[20px]",
-          category.useParColoring ? scorePillClass(row.value) : "bg-accent text-accent-foreground",
-        )}
-      >
-        {row.display}
-      </span>
-    </div>
-  );
-}
 
 export function StatPreviewCard({
   category,
@@ -92,20 +26,14 @@ export function StatPreviewCard({
   /** My players, starred in the rows. */
   favoriteIds?: string[];
 }) {
-  // The top three rows and no more, as theopen.com's cards, so every card is the same height in the
-  // grid. A tie the cut runs through is not hidden: one line says how many more share that place.
-  // The preview is the ranked places; a player short of a table's minimum only appears when picked.
-  const rankedRows = category.rows.filter((row) => !row.unranked);
-  const top = rankedRows.slice(0, PREVIEW_COUNT);
-  const cutPosition = top[top.length - 1]?.position;
-  const moreTied = rankedRows.slice(PREVIEW_COUNT).filter((row) => row.position === cutPosition).length;
+  // Always the top three ranked rows, all alike, as theopen.com's scoring cards: no feature row for
+  // 1st and no note for a tie the cut runs through, so every card is the same height. The full
+  // rankings carry the rest. A player short of a table's minimum only appears when picked.
+  const top = category.rows.filter((row) => !row.unranked).slice(0, PREVIEW_COUNT);
   // Player ids reach the client as numbers (42), but a <select> hands back text ("42"), so compare
   // them as strings -- a strict number-to-string match is why the Player filter never matched anyone.
   const isPicked = (row: StatRow) => highlightId !== undefined && String(row.player.id) === String(highlightId);
   const isFavourite = (row: StatRow) => favoriteIds.map(String).includes(String(row.player.id));
-  // Everyone placed first gets the feature row, so a tie for first shows as joint leaders, each
-  // with the large treatment ("T1st"), rather than one of them picked out by sort order.
-  const isLeader = (row: StatRow) => !row.unranked && (row.position ?? 1) === 1;
   const extra = highlightId && !top.some(isPicked) ? category.rows.find(isPicked) : undefined;
 
   return (
@@ -130,38 +58,31 @@ export function StatPreviewCard({
           <p className="text-sm text-primary-foreground/60">{category.emptyMessage ?? "Nothing recorded yet."}</p>
         </div>
       ) : (
-        [...top, ...(extra ? [extra] : [])].map((row) => isLeader(row) ? (
-          <LeaderRow key={row.player.id} row={row} category={category} onSelectPlayer={onSelectPlayer} picked={isPicked(row)} />
-        ) : (
+        [...top, ...(extra ? [extra] : [])].map((row) => (
           <div
             key={row.player.id}
             className={cn(
-              "flex items-center justify-between gap-4 border-b border-surface-dark-foreground/15 bg-accent/90 px-4 py-2.5 text-accent-foreground last:border-0",
+              "flex min-h-12 items-center justify-between gap-4 border-b border-surface-dark-foreground/15 bg-accent/90 px-4 py-2 text-accent-foreground last:border-0",
               isPicked(row) && "ring-2 ring-inset ring-primary",
               row === extra && "border-t-4 border-t-primary",
             )}
           >
-            <div className="flex min-w-0 items-center gap-3 text-sm">
-              <span className="w-8 shrink-0 tabular-nums">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="w-8 shrink-0 text-sm font-bold tabular-nums">
                 {row.unranked ? "—" : `${row.tied ? "T" : ""}${row.position}`}
               </span>
-              <button type="button" onClick={() => onSelectPlayer(row.player.id)} className="inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline">
+              <button type="button" onClick={() => onSelectPlayer(row.player.id)} className="inline-flex min-w-0 items-center gap-1.5 font-menu text-[16px] hover:underline">
                 {isFavourite(row) ? <Star className="h-3 w-3 shrink-0 fill-primary text-primary" aria-label="My player" /> : null}
                 <span className="truncate">{surnameFirst(row.player.name)}</span>
               </button>
               <CountryFlag code={row.player.countryCode} className="h-3 w-4 shrink-0" />
             </div>
-            <span className={cn(TILE_CLASS, "text-xs", category.useParColoring ? scorePillClass(row.value) : NEUTRAL_TILE_CLASS)}>
+            <span className={cn(TILE_CLASS, "shrink-0 text-xs", category.useParColoring ? scorePillClass(row.value) : NEUTRAL_TILE_CLASS)}>
               {row.display}
             </span>
           </div>
         ))
       )}
-      {moreTied > 0 && cutPosition !== undefined ? (
-        <p className="bg-accent/90 px-4 py-2 text-xs font-medium text-accent-foreground">
-          And {moreTied} more tied {ordinal(cutPosition)}
-        </p>
-      ) : null}
     </div>
   );
 }
