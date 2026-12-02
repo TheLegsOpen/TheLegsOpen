@@ -64,7 +64,9 @@ function LeaderRow({ row, category, onSelectPlayer, picked = false }: { row: Sta
       {percent !== undefined ? <Ring percent={percent} /> : null}
       <span
         className={cn(
-          "shrink-0 px-3 py-2 font-menu text-[20px] font-bold tabular-nums leading-none",
+          "shrink-0 px-3 py-2 font-menu font-bold tabular-nums leading-none",
+          // A long figure ("38.9% (7/18)") at full size left a phone's surname "LEISE...".
+          row.display.length > 6 ? "text-[15px]" : "text-[20px]",
           category.useParColoring ? scorePillClass(row.value) : "bg-accent text-accent-foreground",
         )}
       >
