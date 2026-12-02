@@ -1,7 +1,7 @@
 /**
- * A player's own career figures for the Stats tab on his profile. Not ranked against the field:
- * these are his numbers across every championship he has played, worked out from the same
- * results the Results tab lists.
+ * A player's own career figures for the Stats tab on his profile: his numbers across every
+ * championship he has played, worked out from the same results the Results tab lists, and where
+ * each ranks against every other player's.
  */
 
 import { parseTeeTimeMinutes } from "@/lib/data/tee-time-order";
@@ -157,4 +157,60 @@ export function formatAverageToPar(value: number): string {
   const rounded = (Math.sign(value) * Math.round(Math.abs(value) * 10)) / 10;
   if (rounded === 0) return "E";
   return rounded > 0 ? `+${rounded.toFixed(1)}` : `-${Math.abs(rounded).toFixed(1)}`;
+}
+
+/** A career average is ranked from this many rounds (or nines), so one good year can't top the list. */
+export const CAREER_RANK_MINIMUM = 3;
+
+export interface CareerRank {
+  position: number;
+  tied: boolean;
+}
+
+/**
+ * Every figure a career summary shows that can be ranked, keyed as the Stats tab looks them up:
+ * the averages lowest first, from `minimum` rounds, on the figure shown to one place; rounds under
+ * par most first, among everyone with a completed round.
+ */
+function rankableFigures(summary: CareerSummary, minimum: number): { key: string; shown: number; order: "low" | "high" }[] {
+  const figures: { key: string; shown: number; order: "low" | "high" }[] = [];
+  const addAverage = (key: string, figure: CareerAverage | undefined) => {
+    if (figure && figure.rounds >= minimum) figures.push({ key, shown: Math.sign(figure.average) * Math.round(Math.abs(figure.average) * 10), order: "low" });
+  };
+  addAverage("nett", summary.nett);
+  addAverage("gross", summary.gross);
+  for (const mode of ["nett", "gross"] as const) {
+    for (const side of ["front", "back"] as const) addAverage(`nines.${mode}.${side}`, summary.nines?.[mode]?.[side]);
+    for (const half of ["early", "late"] as const) addAverage(`teeTimes.${mode}.${half}`, summary.teeTimes?.[mode]?.[half]);
+  }
+  if (summary.subPar && (summary.nett?.rounds ?? 0) > 0) {
+    figures.push({ key: "subPar.nett", shown: summary.subPar.nett.rounds, order: "high" });
+    figures.push({ key: "subPar.gross", shown: summary.subPar.gross.rounds, order: "high" });
+  }
+  return figures;
+}
+
+/** Where each player's career figures rank against everyone else's, by player id and figure key. */
+export function rankCareerSummaries(summaries: Map<string, CareerSummary>, minimum = CAREER_RANK_MINIMUM): Map<string, Record<string, CareerRank>> {
+  const byKey = new Map<string, { id: string; shown: number; order: "low" | "high" }[]>();
+  for (const [id, summary] of summaries) {
+    for (const figure of rankableFigures(summary, minimum)) byKey.set(figure.key, [...(byKey.get(figure.key) ?? []), { id, ...figure }]);
+  }
+  const ranks = new Map<string, Record<string, CareerRank>>();
+  for (const [key, entries] of byKey) {
+    const better = (a: number, b: number) => (entries[0].order === "low" ? a < b : a > b);
+    for (const entry of entries) {
+      const position = entries.filter((other) => better(other.shown, entry.shown)).length + 1;
+      const tied = entries.some((other) => other !== entry && other.shown === entry.shown);
+      ranks.set(entry.id, { ...ranks.get(entry.id), [key]: { position, tied } });
+    }
+  }
+  return ranks;
+}
+
+/** Everything the Stats tab's career cards show, from a player's year-by-year results. */
+export function careerSummary(
+  results: { year: number; teeHalf?: TeeHalf; main: CardResult; scratch?: CardResult }[],
+): CareerSummary {
+  return { ...careerScoringAverage(results), subPar: subParRounds(results), nines: nineAverages(results), teeTimes: teeTimeAverages(results) };
 }

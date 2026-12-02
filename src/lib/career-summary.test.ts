@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { careerScoringAverage, formatAverageToPar, nineAverages, subParRounds, teeHalf, teeTimeAverages } from "@/lib/career-summary";
+import { careerScoringAverage, formatAverageToPar, nineAverages, rankCareerSummaries, subParRounds, teeHalf, teeTimeAverages } from "@/lib/career-summary";
 
 const round = (toPar: number, extra: { noReturn?: boolean; withdrawn?: boolean } = {}) => ({ position: 1, tied: false, toPar, ...extra });
 
@@ -110,5 +110,56 @@ describe("teeTimeAverages", () => {
       nett: { early: { average: 3, rounds: 2 }, late: { average: -1, rounds: 1 } },
       gross: { early: { average: 15, rounds: 2 }, late: { average: 11, rounds: 1 } },
     });
+  });
+});
+
+describe("rankCareerSummaries", () => {
+  const avg = (average: number, rounds: number) => ({ average, rounds });
+  const sub = (rounds: number) => ({ nett: { rounds, bestStreak: rounds }, gross: { rounds: 0, bestStreak: 0 } });
+
+  it("ranks each average lowest first among players with at least three rounds, ties on the figure shown", () => {
+    const ranks = rankCareerSummaries(
+      new Map([
+        ["a", { nett: avg(4.04, 5), gross: avg(20, 5), subPar: sub(1) }],
+        ["b", { nett: avg(4, 3), gross: avg(18, 3), subPar: sub(0) }],
+        ["c", { nett: avg(9, 4), gross: avg(25, 4), subPar: sub(2) }],
+        // Two rounds: shown without a rank, and not counted against anyone else.
+        ["d", { nett: avg(-3, 2), gross: avg(10, 2), subPar: sub(0) }],
+      ]),
+    );
+    expect(ranks.get("a")?.nett).toEqual({ position: 1, tied: true });
+    expect(ranks.get("b")?.nett).toEqual({ position: 1, tied: true });
+    expect(ranks.get("c")?.nett).toEqual({ position: 3, tied: false });
+    expect(ranks.get("d")?.nett).toBeUndefined();
+    expect(ranks.get("b")?.gross).toEqual({ position: 1, tied: false });
+  });
+
+  it("ranks rounds under par most first, among every player with a completed round", () => {
+    const ranks = rankCareerSummaries(
+      new Map([
+        ["a", { nett: avg(4, 5), subPar: sub(1) }],
+        ["b", { nett: avg(4, 1), subPar: sub(0) }],
+        ["c", { nett: avg(9, 4), subPar: sub(2) }],
+        ["d", { nett: avg(9, 1), subPar: sub(0) }],
+      ]),
+    );
+    expect(["c", "a", "b", "d"].map((id) => ranks.get(id)?.["subPar.nett"])).toEqual([
+      { position: 1, tied: false },
+      { position: 2, tied: false },
+      { position: 3, tied: true },
+      { position: 3, tied: true },
+    ]);
+  });
+
+  it("ranks the nines and tee-time halves on their own counts", () => {
+    const ranks = rankCareerSummaries(
+      new Map([
+        ["a", { nines: { nett: { front: avg(2, 3), back: avg(5, 2) } }, teeTimes: { gross: { late: avg(12, 3) } } }],
+        ["b", { nines: { nett: { front: avg(1, 4) } }, teeTimes: { gross: { late: avg(15, 3) } } }],
+      ]),
+    );
+    expect(ranks.get("a")?.["nines.nett.front"]).toEqual({ position: 2, tied: false });
+    expect(ranks.get("a")?.["nines.nett.back"]).toBeUndefined();
+    expect(ranks.get("a")?.["teeTimes.gross.late"]).toEqual({ position: 1, tied: false });
   });
 });

@@ -370,11 +370,11 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
       </Section>
 
       <Section
-        title="Toughest Courses & Holes"
+        title="Hardest Courses & Holes"
         description="The field's average to par, toughest first on nett, with gross beside it. Courses count completed rounds; holes count every time they were played."
       >
         <Accordion type="multiple">
-          <Category value="toughest-courses" title="Toughest courses" count={toughestCourses.length}>
+          <Category value="toughest-courses" title="Top 5 hardest courses" count={toughestCourses.length}>
             {toughestCourses.length === 0 ? (
               <Empty />
             ) : (
@@ -393,7 +393,7 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
               ))
             )}
           </Category>
-          <Category value="toughest-holes" title="Toughest holes" count={toughestHoles.length}>
+          <Category value="toughest-holes" title="Top 18 hardest holes" count={toughestHoles.length}>
             {toughestHoles.length === 0 ? (
               <Empty />
             ) : (

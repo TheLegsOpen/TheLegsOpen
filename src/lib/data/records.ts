@@ -189,7 +189,7 @@ export interface RecordsData {
   oldestCompetitor: CompetitorAgeEntry[];
   youngestCompetitor: CompetitorAgeEntry[];
   courseHostCounts: CourseHostCount[];
-  /** Every venue, toughest first on nett: the same ranking as each venue page's Course Difficulty. */
+  /** The five toughest venues on nett: the same ranking as each venue page's Course Difficulty. */
   toughestCourses: ToughCourseEntry[];
   toughestHoles: ToughHole[];
   internationalWinners: InternationalWinnerEntry[];
@@ -393,14 +393,17 @@ export async function getRecords(): Promise<RecordsData> {
         return { year: c.year, venueName: c.venueName, venueSlug: c.venueSlug, nett, gross };
       }),
   );
-  const toughestHoles = rankToughestHoles(holesByYear);
+  // The top eighteen holes, one for every hole on a card, and the top five courses; a tie at the
+  // cut is kept whole, as everywhere on this page.
+  const toughestHoles = rankToughestHoles(holesByYear, 18);
 
   const toughestCourses: ToughCourseEntry[] = [...difficulty]
     .map(([venueSlug, d]) => {
       const hosted = history.filter((c) => c.venueSlug === venueSlug && c.completed);
       return { ...d, venueSlug, venueName: hosted[0]?.venueName ?? venueSlug, years: hosted.map((c) => c.year).sort((a, b) => a - b) };
     })
-    .sort((a, b) => a.rank - b.rank || a.venueName.localeCompare(b.venueName));
+    .sort((a, b) => a.rank - b.rank || a.venueName.localeCompare(b.venueName))
+    .filter((c) => c.rank <= 5);
 
   const autoFactsByYear = new Map<number, AutoFacts>();
   const frontNines: ScoreEntry[] = [];

@@ -13,7 +13,8 @@ import { ArticleCard } from "@/components/news/article-card";
 import { PlayerGallery } from "@/components/players/player-gallery";
 import { ResultsTab } from "@/components/players/results-tab";
 import { StatsTab } from "@/components/players/stats-tab";
-import { careerScoringAverage, nineAverages, subParRounds, teeTimeAverages } from "@/lib/career-summary";
+import { careerSummary } from "@/lib/career-summary";
+import { getCareerRanks } from "@/lib/data/career-ranks";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getPlayerBySlug, getPlayerResults } from "@/lib/data/players";
 import { getCompetitionLeaderboard } from "@/lib/data/scorecards";
@@ -68,7 +69,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
   const player = await getPlayerBySlug(slug);
   if (!player) notFound();
 
-  const [mainLeaderboard, teeTimeRounds, results, allArticles, taggedArticles, theme, careerCategories] = await Promise.all([
+  const [mainLeaderboard, teeTimeRounds, results, allArticles, taggedArticles, theme, careerCategories, careerRanks] = await Promise.all([
     getCompetitionLeaderboard("main"),
     getTeeTimes(),
     getPlayerResults(player),
@@ -90,6 +91,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
       approachCategories,
       puttingCategories,
     })),
+    getCareerRanks(),
   ]);
 
   const entry = mainLeaderboard.find((e) => e.player.id === player.id);
@@ -557,7 +559,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
           </TabsContent>
 
           <TabsContent value="stats" className="mt-0">
-            <StatsTab playerId={player.id} careerCategories={careerCategories} years={statsYears} careerSummary={{ ...careerScoringAverage(results), subPar: subParRounds(results), nines: nineAverages(results), teeTimes: teeTimeAverages(results) }} />
+            <StatsTab playerId={player.id} careerCategories={careerCategories} years={statsYears} careerSummary={careerSummary(results)} careerRanks={careerRanks.get(String(player.id))} />
           </TabsContent>
         </div>
         </Container>

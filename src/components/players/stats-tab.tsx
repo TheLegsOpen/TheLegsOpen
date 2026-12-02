@@ -5,9 +5,9 @@ import { ChevronDown } from "lucide-react";
 
 import { PlayerStatPanel } from "@/components/leaderboard/player-stat-panel";
 import { TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
-import { formatAverageToPar, type CareerSummary } from "@/lib/career-summary";
+import { CAREER_RANK_MINIMUM, formatAverageToPar, type CareerRank, type CareerSummary } from "@/lib/career-summary";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { cn, ordinal } from "@/lib/utils";
 import type { StatCategory } from "@/lib/statistics";
 
 type Mode = "career" | "year";
@@ -27,19 +27,29 @@ interface StatsTabProps {
   years: { year: number; championshipId: string }[];
   /** His own career figures, shown in Career mode above the field-ranked ones. */
   careerSummary?: CareerSummary;
+  /** Where each of those figures ranks against every other player's, by figure key. */
+  careerRanks?: Record<string, CareerRank>;
 }
 
-/** One career figure: the value in a tile, and what it is underneath. Same look as the stat panel's tiles. */
-function SummaryValue({ value, label }: { value: string; label: string }) {
+/** One career figure: the value in a tile, its rank beside it, and what it is underneath. Same look as the stat panel's tiles. */
+function SummaryValue({ value, label, rank }: { value: string; label: string; rank?: CareerRank }) {
   return (
     <div className="flex flex-col items-start gap-1.5">
-      <span className={cn(TILE_CLASS, "min-w-[3rem]", NEUTRAL_TILE_CLASS)}>{value}</span>
+      <div className="flex items-center gap-2">
+        <span className={cn(TILE_CLASS, "min-w-[3rem]", NEUTRAL_TILE_CLASS)}>{value}</span>
+        {rank ? (
+          <span className="text-sm text-surface-dark-foreground/60">
+            {rank.tied ? "T" : ""}
+            {ordinal(rank.position)}
+          </span>
+        ) : null}
+      </div>
       <p className="text-xs uppercase tracking-wide text-surface-dark-foreground/50">{label}</p>
     </div>
   );
 }
 
-function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
+function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ranks?: Record<string, CareerRank> }) {
   if (!summary.nett && !summary.gross) return null;
   const rounds = (n: number) => `${n} round${n === 1 ? "" : "s"}`;
   const { subPar, nines } = summary;
@@ -48,14 +58,18 @@ function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
     (["front", "back"] as const).flatMap((side) => {
       const figure = nines?.[mode]?.[side];
       const label = `${side === "front" ? "Front" : "Back"} 9 ${mode === "nett" ? "nett" : "gross"}`;
-      return figure ? [{ key: `${mode}-${side}`, value: formatAverageToPar(figure.average), label: `${label}, ${nineCount(figure.rounds)}` }] : [];
+      return figure
+        ? [{ key: `${mode}-${side}`, value: formatAverageToPar(figure.average), label: `${label}, ${nineCount(figure.rounds)}`, rank: ranks[`nines.${mode}.${side}`] }]
+        : [];
     }),
   );
   const teeTimeTiles = (["nett", "gross"] as const).flatMap((mode) =>
     (["early", "late"] as const).flatMap((half) => {
       const figure = summary.teeTimes?.[mode]?.[half];
       const label = `${half === "early" ? "Early" : "Late"} ${mode}`;
-      return figure ? [{ key: `${mode}-${half}`, value: formatAverageToPar(figure.average), label: `${label}, ${rounds(figure.rounds)}` }] : [];
+      return figure
+        ? [{ key: `${mode}-${half}`, value: formatAverageToPar(figure.average), label: `${label}, ${rounds(figure.rounds)}`, rank: ranks[`teeTimes.${mode}.${half}`] }]
+        : [];
     }),
   );
   return (
@@ -63,20 +77,22 @@ function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
       <div className="border border-surface-dark-foreground/15 bg-surface-dark-foreground/5 p-4">
         <p className="mb-3 font-display text-base font-bold">Scoring average</p>
         <div className="flex flex-wrap gap-6">
-          {summary.nett ? <SummaryValue value={formatAverageToPar(summary.nett.average)} label={`Nett, ${rounds(summary.nett.rounds)}`} /> : null}
-          {summary.gross ? <SummaryValue value={formatAverageToPar(summary.gross.average)} label={`Gross, ${rounds(summary.gross.rounds)}`} /> : null}
+          {summary.nett ? <SummaryValue value={formatAverageToPar(summary.nett.average)} label={`Nett, ${rounds(summary.nett.rounds)}`} rank={ranks.nett} /> : null}
+          {summary.gross ? <SummaryValue value={formatAverageToPar(summary.gross.average)} label={`Gross, ${rounds(summary.gross.rounds)}`} rank={ranks.gross} /> : null}
         </div>
-        <p className="mt-3 text-xs text-surface-dark-foreground/50">Completed rounds only, to par.</p>
+        <p className="mt-3 text-xs text-surface-dark-foreground/50">Completed rounds only, to par. Ranked from {CAREER_RANK_MINIMUM} rounds.</p>
       </div>
       {nineTiles.length > 0 ? (
         <div className="border border-surface-dark-foreground/15 bg-surface-dark-foreground/5 p-4">
           <p className="mb-3 font-display text-base font-bold">Scoring average by nine</p>
           <div className="flex flex-wrap gap-6">
             {nineTiles.map((tile) => (
-              <SummaryValue key={tile.key} value={tile.value} label={tile.label} />
+              <SummaryValue key={tile.key} value={tile.value} label={tile.label} rank={tile.rank} />
             ))}
           </div>
-          <p className="mt-3 text-xs text-surface-dark-foreground/50">Every complete nine, to par, a no-return&apos;s finished nine included.</p>
+          <p className="mt-3 text-xs text-surface-dark-foreground/50">
+            Every complete nine, to par, a no-return&apos;s finished nine included. Ranked from {CAREER_RANK_MINIMUM} nines.
+          </p>
         </div>
       ) : null}
       {teeTimeTiles.length > 0 ? (
@@ -84,12 +100,12 @@ function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
           <p className="mb-3 font-display text-base font-bold">Scoring average by tee time</p>
           <div className="flex flex-wrap gap-6">
             {teeTimeTiles.map((tile) => (
-              <SummaryValue key={tile.key} value={tile.value} label={tile.label} />
+              <SummaryValue key={tile.key} value={tile.value} label={tile.label} rank={tile.rank} />
             ))}
           </div>
           <p className="mt-3 text-xs text-surface-dark-foreground/50">
             Completed rounds, to par. Early is the first half of that year&apos;s groups off, late the second; the middle group of an odd
-            number is in neither.
+            number is in neither. Ranked from {CAREER_RANK_MINIMUM} rounds.
           </p>
         </div>
       ) : null}
@@ -97,14 +113,14 @@ function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
         <div className="border border-surface-dark-foreground/15 bg-surface-dark-foreground/5 p-4">
           <p className="mb-3 font-display text-base font-bold">Rounds under par</p>
           <div className="flex flex-wrap gap-6">
-            <SummaryValue value={String(subPar.nett.rounds)} label="Nett" />
+            <SummaryValue value={String(subPar.nett.rounds)} label="Nett" rank={ranks["subPar.nett"]} />
             {/* A run only says something beyond the count once it reaches two. Through 2026 nobody
                 has been under par nett more than once (nine rounds in all, nine players), so until
                 someone does, this would only repeat the count. */}
             {subPar.nett.bestStreak > 1 ? <SummaryValue value={String(subPar.nett.bestStreak)} label="Nett, most in a row" /> : null}
             {/* Nobody has finished a Legs Open under par gross (the lowest round is a 74, two
                 over), so the gross figures only appear for a player who has. */}
-            {subPar.gross.rounds > 0 ? <SummaryValue value={String(subPar.gross.rounds)} label="Gross" /> : null}
+            {subPar.gross.rounds > 0 ? <SummaryValue value={String(subPar.gross.rounds)} label="Gross" rank={ranks["subPar.gross"]} /> : null}
             {subPar.gross.bestStreak > 1 ? <SummaryValue value={String(subPar.gross.bestStreak)} label="Gross, most in a row" /> : null}
           </div>
           <p className="mt-3 text-xs text-surface-dark-foreground/50">
@@ -117,7 +133,7 @@ function CareerSummaryCard({ summary }: { summary: CareerSummary }) {
   );
 }
 
-export function StatsTab({ playerId, careerCategories, years, careerSummary }: StatsTabProps) {
+export function StatsTab({ playerId, careerCategories, years, careerSummary, careerRanks }: StatsTabProps) {
   const [mode, setMode] = useState<Mode>("career");
   const [selectedChampionshipId, setSelectedChampionshipId] = useState<string | undefined>(undefined);
   const [cache, setCache] = useState<Record<string, SixCategories>>({});
@@ -204,7 +220,7 @@ export function StatsTab({ playerId, careerCategories, years, careerSummary }: S
         </div>
       ) : null}
 
-      {mode === "career" && careerSummary ? <CareerSummaryCard summary={careerSummary} /> : null}
+      {mode === "career" && careerSummary ? <CareerSummaryCard summary={careerSummary} ranks={careerRanks} /> : null}
 
       {isLoading ? null : active ? (
         <PlayerStatPanel
