@@ -102,7 +102,8 @@ export default async function StatDetailPage({ params, searchParams }: StatDetai
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />
 
-      <div className="bg-surface-dark text-surface-dark-foreground">
+      {/* The Leaderboard's navy band, so Statistics reads as part of the same championship section. */}
+      <div className="bg-primary text-surface-dark-foreground">
         <Container className="grid grid-cols-1 gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_320px] lg:items-start">
           <StatExplorer
             nettCategories={nettScoring}

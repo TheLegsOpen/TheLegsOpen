@@ -369,10 +369,11 @@ export function PreviousOpenView({
   
               {/* Leaderboard and Tee Times each carry their own dark band -- navy and dark grey --
                   because they are also whole pages elsewhere on the site. Statistics and the live
-                  blog had none here, so the Results tab went dark, dark, light, light. Both take
-                  bg-surface-dark, which is what their own standalone pages use, so a section looks
-                  the same whether it is read here or on its own page. */}
-              <TabsContent value="statistics" className="-mx-5 mt-6 bg-surface-dark px-5 py-6 text-surface-dark-foreground md:mx-0 md:p-8">
+                  blog had none here, so the Results tab went dark, dark, light, light. Each takes
+                  the band its own standalone page uses -- navy for Statistics, as the Leaderboard,
+                  and bg-surface-dark for the live blog -- so a section looks the same whether it is
+                  read here or on its own page. */}
+              <TabsContent value="statistics" className="-mx-5 mt-6 bg-primary px-5 py-6 text-surface-dark-foreground md:mx-0 md:p-8">
                 <StatPreviewBoard
                   championshipYear={championship.year}
                   nettCategories={results.nettCategories}

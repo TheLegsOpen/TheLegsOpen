@@ -82,7 +82,8 @@ export default async function StatisticsPage() {
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />
 
-      <div className="bg-surface-dark text-surface-dark-foreground">
+      {/* The Leaderboard's navy band, so Statistics reads as part of the same championship section. */}
+      <div className="bg-primary text-surface-dark-foreground">
         {/* theopen.com's 891 + 455 split, from wide screens only: below that the sidebar goes under the
             cards, so the cards keep two to a row on a laptop and a tablet. */}
         <Container className="grid grid-cols-1 gap-x-5 gap-y-10 py-12 sm:py-16 xl:grid-cols-main-side xl:items-start">
