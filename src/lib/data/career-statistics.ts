@@ -10,7 +10,9 @@ import { mapPlayer } from "@/lib/data/players";
 import { allocateStrokes } from "@/lib/scoring";
 import {
   assignPositions,
+  birdieStreakCategories,
   birdieToBogeyRow,
+  eaglesOnPar,
   holesPerEagleRow,
   bounceBack,
   percentageRow,
@@ -18,10 +20,14 @@ import {
   bounceBackNote,
   formatDecimalToPar,
   longestStreak,
+  perRoundRow,
   reverseBounceBack,
   type ScoringMode,
 } from "@/lib/data/scoring-statistics";
 import type { StatCategory, StatRow } from "@/lib/statistics";
+
+/** Completed rounds needed to be ranked on a per-round average (Birdie Average, Stroke Differential), as on the profile's career cards. */
+const CAREER_ROUNDS_MINIMUM = 3;
 
 /** About three championships' worth of Bounce Back chances, so one round's 4/8 can't lead a career table. */
 const CAREER_BOUNCE_BACK_MINIMUM = 15;
@@ -156,12 +162,31 @@ function fieldAverageByChampionship(scores: PlayerYearScores[], holeInfosByChamp
   return result;
 }
 
+/** A completed card's total: every hole scored and none lost. Undefined for a no-return or withdrawal. */
+function completedRound(entry: PlayerYearScores): number | undefined {
+  if (entry.lostHoles.some(Boolean) || entry.scoreByHole.some((s) => s == null)) return undefined;
+  return entry.scoreByHole.reduce<number>((sum, s) => sum + (s ?? 0), 0);
+}
+
+/** Each year's field average over its completed rounds, for Stroke Differential. */
+function fieldRoundAverageByChampionship(scores: PlayerYearScores[]): Map<string, number> {
+  const totals = new Map<string, { sum: number; count: number }>();
+  for (const entry of scores) {
+    const round = completedRound(entry);
+    if (round === undefined) continue;
+    const total = totals.get(entry.championshipId) ?? { sum: 0, count: 0 };
+    totals.set(entry.championshipId, { sum: total.sum + round, count: total.count + 1 });
+  }
+  return new Map([...totals].map(([id, { sum, count }]) => [id, sum / count]));
+}
+
 async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCategory[]> {
   const inputs = await loadCareerInputs();
   const scores = scoresForMode(mode, inputs);
   if (scores.length === 0) return [];
 
   const fieldAverages = fieldAverageByChampionship(scores, inputs.holeInfosByChampionship);
+  const fieldRoundAverages = fieldRoundAverageByChampionship(scores);
 
   const parBuckets: Record<3 | 4 | 5, StatRow[]> = { 3: [], 4: [], 5: [] };
   const birdieOrBetterRows: StatRow[] = [];
@@ -176,6 +201,12 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   const eagleRows: StatRow[] = [];
   const holesPerEagleRows: StatRow[] = [];
   const parBirdieRows: Record<3 | 4 | 5, StatRow[]> = { 3: [], 4: [], 5: [] };
+  const birdieRows: StatRow[] = [];
+  const parEagleRows: Record<4 | 5, StatRow[]> = { 4: [], 5: [] };
+  const birdieAverageRows: { row: StatRow; chances: number }[] = [];
+  const bogeyAverageRows: { row: StatRow; chances: number }[] = [];
+  const roundsInSixtiesRows: StatRow[] = [];
+  const strokeDifferentialRows: { row: StatRow; chances: number }[] = [];
 
   for (const { player, entries } of groupByPlayer(scores).values()) {
     // Pooled over every year: the chances and bounces add up, then the rate is taken once.
@@ -199,16 +230,35 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
     // Birdies or better on each par, out of that par's holes played -- a share, so a no-return's holes count too.
     const parBirdies: Record<3 | 4 | 5, { birdies: number; played: number }> = { 3: { birdies: 0, played: 0 }, 4: { birdies: 0, played: 0 }, 5: { birdies: 0, played: 0 } };
     let eagleCount = 0;
+    let birdieCount = 0;
     let birdieOrBetterCount = 0;
     let parCount = 0;
     let bogeyOrWorseCount = 0;
     let strokesGainedTotal = 0;
     let holesPlayed = 0;
     let strokesGainedYears = 0;
+    const parEagles: Record<4 | 5, number> = { 4: 0, 5: 0 };
+    // Per completed round: the averages are only fair over whole cards, as the Main and Scratch are.
+    const completed = { rounds: 0, birdies: 0, bogeys: 0, inSixties: 0, differential: 0, differentialRounds: 0 };
 
     for (const entry of entries) {
       const holeInfos = inputs.holeInfosByChampionship.get(entry.championshipId) ?? [];
       const fieldAverage = fieldAverages.get(entry.championshipId) ?? [];
+      parEagles[4] += eaglesOnPar(entry.scoreByHole, holeInfos, 4);
+      parEagles[5] += eaglesOnPar(entry.scoreByHole, holeInfos, 5);
+      const round = completedRound(entry);
+      if (round !== undefined) {
+        completed.rounds += 1;
+        completed.birdies += entry.scoreByHole.filter((score, i) => score! - holeInfos[i].par === -1).length;
+        // Bogeys only, as Birdie Average counts birdies only: a double bogey isn't one.
+        completed.bogeys += entry.scoreByHole.filter((score, i) => score! - holeInfos[i].par === 1).length;
+        if (round >= 60 && round <= 69) completed.inSixties += 1;
+        const field = fieldRoundAverages.get(entry.championshipId);
+        if (field !== undefined) {
+          completed.differential += field - round;
+          completed.differentialRounds += 1;
+        }
+      }
       // As in scoring-statistics.ts: a year where a hole was lost (picked up, or withdrawn before it)
       // adds nothing to the totals that hole belongs to, rather than a short total that looks good.
       const lostPar = (par: number) => holeInfos.some((info, i) => info.par === par && entry.lostHoles[i]);
@@ -232,6 +282,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
           if (relative <= -1) parBirdies[par].birdies += 1;
         }
         if (relative <= -2) eagleCount += 1;
+        if (relative === -1) birdieCount += 1;
         if (relative <= -1) birdieOrBetterCount += 1;
         else if (relative === 0) parCount += 1;
         else bogeyOrWorseCount += 1;
@@ -246,6 +297,25 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       if (count === 0) return;
       parBuckets[par].push({ player, value: sum, display: formatToPar(sum) });
     });
+
+    if (holesPlayed > 0) birdieRows.push({ player, value: birdieCount, display: String(birdieCount) });
+    for (const par of [4, 5] as const) {
+      if (parEagles[par] > 0) parEagleRows[par].push({ player, value: parEagles[par], display: String(parEagles[par]) });
+    }
+    if (completed.rounds > 0) {
+      birdieAverageRows.push({ row: perRoundRow(player, completed.birdies, completed.rounds), chances: completed.rounds });
+      bogeyAverageRows.push({ row: perRoundRow(player, completed.bogeys, completed.rounds), chances: completed.rounds });
+    }
+    if (mode === "nett" && completed.inSixties > 0) roundsInSixtiesRows.push({ player, value: completed.inSixties, display: String(completed.inSixties) });
+    if (completed.differentialRounds > 0) {
+      // PGA Tour's Stroke Differential Field Average: the field's average less his score, per round.
+      // Stored negated and shown with a sign, like Strokes Gained, so beating the field reads red.
+      const perRound = Math.round((completed.differential / completed.differentialRounds) * 100) / 100;
+      strokeDifferentialRows.push({
+        row: { player, value: -perRound, display: `${formatDecimalToPar(perRound)} (${completed.differentialRounds} round${completed.differentialRounds === 1 ? "" : "s"})` },
+        chances: completed.differentialRounds,
+      });
+    }
 
     if (holesPlayed > 0) {
       birdieOrBetterRows.push({ player, value: birdieOrBetterCount, display: String(birdieOrBetterCount) });
@@ -291,6 +361,10 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   assignPositions(bogeyAvoidanceRows);
   eagleRows.sort((a, b) => b.value - a.value);
   assignPositions(eagleRows);
+  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows]) {
+    rows.sort((a, b) => b.value - a.value);
+    assignPositions(rows);
+  }
   holesPerEagleRows.sort((a, b) => a.value - b.value);
   assignPositions(holesPerEagleRows);
   ([3, 4, 5] as const).forEach((par) => {
@@ -304,6 +378,41 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
     { key: `par-4-scoring-${mode}`, title: `Par 4 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[4], useParColoring: true },
     { key: `par-5-scoring-${mode}`, title: `Par 5 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[5], useParColoring: true },
     { key: `most-birdies-or-better-${mode}`, title: `Most Birdies or Better - ${label}`, columnLabel: "TOTAL", rows: birdieOrBetterRows },
+    { key: `most-birdies-${mode}`, title: `Most Birdies - ${label}`, columnLabel: "TOTAL", rows: birdieRows, note: "Birdies only; an eagle isn't counted." },
+    {
+      key: `birdie-average-${mode}`,
+      title: `Birdie Average - ${label}`,
+      columnLabel: "PER ROUND",
+      rows: rankRates(birdieAverageRows, CAREER_ROUNDS_MINIMUM, "high"),
+      note: `Birdies per completed round. Ranked from ${CAREER_ROUNDS_MINIMUM} rounds; fewer follow, marked —.`,
+    },
+    {
+      key: `bogey-average-${mode}`,
+      title: `Bogey Average - ${label}`,
+      columnLabel: "PER ROUND",
+      rows: rankRates(bogeyAverageRows, CAREER_ROUNDS_MINIMUM, "low"),
+      note: `Bogeys per completed round, doubles and worse not counted. Ranked from ${CAREER_ROUNDS_MINIMUM} rounds; fewer follow, marked —.`,
+    },
+    ...(mode === "nett"
+      ? [
+          {
+            key: "rounds-in-the-60s-nett",
+            title: "Rounds in the 60s - Nett",
+            columnLabel: "ROUNDS",
+            rows: roundsInSixtiesRows,
+            emptyMessage: "No rounds in the 60s.",
+            note: "Completed nett rounds of 60 to 69.",
+          },
+        ]
+      : []),
+    {
+      key: `stroke-differential-${mode}`,
+      title: `Stroke Differential - ${label}`,
+      columnLabel: "PER ROUND",
+      rows: rankRates(strokeDifferentialRows, CAREER_ROUNDS_MINIMUM, "low"),
+      useParColoring: true,
+      note: `The field's average that year less his score, per completed round. Ranked from ${CAREER_ROUNDS_MINIMUM} rounds; fewer follow, marked —.`,
+    },
     { key: `most-pars-${mode}`, title: `Most Pars - ${label}`, columnLabel: "TOTAL", rows: parCountRows },
     { key: `most-bogeys-or-worse-${mode}`, title: `Most Bogeys or Worse - ${label}`, columnLabel: "TOTAL", rows: bogeyOrWorseRows },
     {
@@ -332,6 +441,13 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       title: `Par ${par} Birdie or Better - ${label}`,
       columnLabel: "RATE",
       rows: parBirdieRows[par],
+    })),
+    ...([4, 5] as const).map((par) => ({
+      key: `par-${par}-eagles-${mode}`,
+      title: `Par ${par} Eagles - ${label}`,
+      columnLabel: "TOTAL",
+      rows: parEagleRows[par],
+      emptyMessage: "No eagles.",
     })),
     { key: `strokes-gained-${mode}`, title: `Strokes Gained - ${label}`, columnLabel: "TOTAL", rows: strokesGainedRows, useParColoring: true },
   ];
@@ -392,6 +508,13 @@ async function getCareerStreakCategoriesForMode(mode: ScoringMode): Promise<Stat
     { key: `longest-par-or-better-streak-${mode}`, title: `Longest ${label} Par or Better Streak`, columnLabel: "TOTAL", rows: parOrBetterRows },
     { key: `longest-par-streak-${mode}`, title: `Longest ${label} Par Streak`, columnLabel: "TOTAL", rows: parRows },
     { key: `longest-bogey-or-worse-streak-${mode}`, title: `Longest ${label} Bogey or Worse Streak`, columnLabel: "TOTAL", rows: bogeyOrWorseRows },
+    ...birdieStreakCategories(
+      mode,
+      [...groupByPlayer(scores).values()].map(({ player, entries }) => ({
+        player,
+        rounds: entries.map((entry) => ({ scoreByHole: entry.scoreByHole, holeInfos: inputs.holeInfosByChampionship.get(entry.championshipId) ?? [] })),
+      })),
+    ),
   ];
 }
 

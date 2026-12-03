@@ -32,6 +32,14 @@ function StatCard({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
+/**
+ * The tables that list only players who made one (eagles, birdie runs) leave out everyone on
+ * nought. A player with a row in `present` played, so his missing figure is 0, not unknown.
+ */
+function orZero(row: StatRow | undefined, present: StatRow | undefined): StatRow | undefined {
+  return row ?? (present ? { ...present, value: 0, display: "0", position: undefined, tied: undefined } : undefined);
+}
+
 function StatValue({ row, useParColoring, label }: { row: StatRow | undefined; useParColoring?: boolean; label: string }) {
   return (
     <div className="flex flex-col items-start gap-1.5">
@@ -84,6 +92,15 @@ function ScoringCards({
   const birdieRate = findRow(categories, `birdie-or-better-percentage-${mode}`, playerId);
   const bogeyRate = findRow(categories, `bogey-avoidance-${mode}`, playerId);
   const bounceBack = findRow(categories, `bounce-back-${mode}`, playerId);
+  const birdiesOnly = findRow(categories, `most-birdies-${mode}`, playerId);
+  const par4Eagles = orZero(findRow(categories, `par-4-eagles-${mode}`, playerId), birdies);
+  const par5Eagles = orZero(findRow(categories, `par-5-eagles-${mode}`, playerId), birdies);
+  // Career only: one championship is one round, so a per-round average there would only repeat the counts.
+  const hasPerRound = categories.some((c) => c.key === `birdie-average-${mode}`);
+  const birdieAverage = findRow(categories, `birdie-average-${mode}`, playerId);
+  const bogeyAverage = findRow(categories, `bogey-average-${mode}`, playerId);
+  const strokeDifferential = findRow(categories, `stroke-differential-${mode}`, playerId);
+  const inSixties = orZero(findRow(categories, "rounds-in-the-60s-nett", playerId), birdieAverage);
 
   return (
     // These three stacked, which is what forced the popup to scroll: each card was 969px wide
@@ -101,8 +118,21 @@ function ScoringCards({
       </StatCard>
       <StatCard title="Hole scores">
         <StatValue row={birdies} label="Birdies or Better" />
+        <StatValue row={birdiesOnly} label="Birdies" />
         <StatValue row={bogeys} label="Bogeys or Worse" />
       </StatCard>
+      <StatCard title="Eagles by par">
+        <StatValue row={par4Eagles} label="Par 4s" />
+        <StatValue row={par5Eagles} label="Par 5s" />
+      </StatCard>
+      {hasPerRound ? (
+        <StatCard title="Per round">
+          <StatValue row={birdieAverage} label="Birdie Average" />
+          <StatValue row={bogeyAverage} label="Bogey Average" />
+          <StatValue row={strokeDifferential} useParColoring label="Stroke Differential" />
+          {mode === "nett" ? <StatValue row={inSixties} label="Rounds in the 60s" /> : null}
+        </StatCard>
+      ) : null}
       {/* Shares of the holes played, so a no-return's shorter card compares fairly. Bounce Back is
           missing for a player who never went over par on a hole with another after it. */}
       <StatCard title="Hole rates">
@@ -126,13 +156,24 @@ function StreakCards({ categories, playerId }: { categories: StatCategory[]; pla
   const underPar =
     findRow(categories, "longest-under-par-streak-nett", playerId) ?? (parOrBetter ? { ...parOrBetter, value: 0, display: "0", position: undefined } : undefined);
 
+  // Birdie runs list only players with one, so the same 0 for anyone else who played.
+  const birdieRun = (key: string) => orZero(findRow(categories, key, playerId), parOrBetter);
+
   return (
-    <StatCard title="Longest streaks">
-      <StatValue row={underPar} label="Under Par" />
-      <StatValue row={parOrBetter} label="Par or Better" />
-      <StatValue row={parStreak} label="Par" />
-      <StatValue row={bogeyOrWorse} label="Bogey or Worse" />
-    </StatCard>
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+      <StatCard title="Longest streaks">
+        <StatValue row={underPar} label="Under Par" />
+        <StatValue row={birdieRun("longest-birdie-streak-nett")} label="Birdies" />
+        <StatValue row={parOrBetter} label="Par or Better" />
+        <StatValue row={parStreak} label="Par" />
+        <StatValue row={bogeyOrWorse} label="Bogey or Worse" />
+      </StatCard>
+      <StatCard title="Consecutive birdies by par">
+        <StatValue row={birdieRun("consecutive-par-3-birdies-nett")} label="Par 3s" />
+        <StatValue row={birdieRun("consecutive-par-4-birdies-nett")} label="Par 4s" />
+        <StatValue row={birdieRun("consecutive-par-5-birdies-nett")} label="Par 5s" />
+      </StatCard>
+    </div>
   );
 }
 

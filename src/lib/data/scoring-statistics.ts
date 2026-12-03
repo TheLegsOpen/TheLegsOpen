@@ -143,6 +143,23 @@ export function birdieToBogeyRow(player: Player, birdies: number, bogeys: number
 }
 
 /**
+ * A per-round average (PGA Tour's Birdie Average, Bogey Average): a count over completed rounds,
+ * shown to two places with the counts behind it, and ranked on that figure.
+ */
+export function perRoundRow(player: Player, count: number, rounds: number): StatRow {
+  const perRound = Math.round((count / rounds) * 100) / 100;
+  return { player, value: perRound, display: `${perRound.toFixed(2)} (${count} in ${rounds} round${rounds === 1 ? "" : "s"})` };
+}
+
+/**
+ * Eagles or better on one par: PGA Tour's Par 4 and Par 5 Eagle Leaders. Only players who made one
+ * are listed, as in Most Eagles or Better.
+ */
+export function eaglesOnPar(scoreByHole: (number | undefined)[], holeInfos: { par: number }[], par: number): number {
+  return holeInfos.filter((info, i) => info.par === par && scoreByHole[i] != null && scoreByHole[i]! - info.par <= -2).length;
+}
+
+/**
  * A nine's score in relation to par -- holes 1-9 from `start` 0, holes 10-18 from 9 -- or
  * undefined unless every one of those nine holes has a score.
  */
@@ -253,6 +270,8 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
   const eagleRows: StatRow[] = [];
   const holesPerEagleRows: { row: StatRow; chances: number }[] = [];
   const parBirdieRows: Record<3 | 4 | 5, { row: StatRow; chances: number }[]> = { 3: [], 4: [], 5: [] };
+  const birdieRows: StatRow[] = [];
+  const parEagleRows: Record<4 | 5, StatRow[]> = { 4: [], 5: [] };
 
   for (const { player, scoreByHole, lostHoles } of playerScores) {
     // The rate tables rank completed cards only, as the Main and the Scratch do. A card that ended
@@ -284,6 +303,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
     // Birdies or better on each par, out of that par's holes played -- a share, so a no-return's holes count too.
     const parBirdies: Record<3 | 4 | 5, { birdies: number; played: number }> = { 3: { birdies: 0, played: 0 }, 4: { birdies: 0, played: 0 }, 5: { birdies: 0, played: 0 } };
     let eagleCount = 0;
+    let birdieCount = 0;
     let birdieOrBetterCount = 0;
     let parCount = 0;
     let bogeyOrWorseCount = 0;
@@ -307,6 +327,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
         if (relative <= -1) parBirdies[par].birdies += 1;
       }
       if (relative <= -2) eagleCount += 1;
+      if (relative === -1) birdieCount += 1;
       if (relative <= -1) birdieOrBetterCount += 1;
       else if (relative === 0) parCount += 1;
       else bogeyOrWorseCount += 1;
@@ -328,6 +349,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
 
     if (holesPlayed > 0) {
       birdieOrBetterRows.push({ player, value: birdieOrBetterCount, display: String(birdieOrBetterCount) });
+      birdieRows.push({ player, value: birdieCount, display: String(birdieCount) });
       parCountRows.push({ player, value: parCount, display: String(parCount) });
       bogeyOrWorseRows.push({ player, value: bogeyOrWorseCount, display: String(bogeyOrWorseCount) });
       // Only once something has happened: a run of pars alone has neither birdies nor bogeys to compare.
@@ -347,6 +369,10 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       const { birdies, played } = parBirdies[par];
       if (played > 0) parBirdieRows[par].push({ row: percentageRow(player, birdies, played), chances: ranked });
     });
+    ([4, 5] as const).forEach((par) => {
+      const eagles = eaglesOnPar(scoreByHole, holeInfos, par);
+      if (eagles > 0) parEagleRows[par].push({ player, value: eagles, display: String(eagles) });
+    });
     // Strokes gained is a total over the holes played, so the same rule: a lost hole leaves it short.
     if (holesPlayed > 0 && !lostHoles.some(Boolean)) {
       // Stored negated so ascending sort (matching every other category here) still ranks best-first,
@@ -362,6 +388,10 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
 
   birdieOrBetterRows.sort((a, b) => b.value - a.value);
   assignPositions(birdieOrBetterRows);
+  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5]]) {
+    rows.sort((a, b) => b.value - a.value);
+    assignPositions(rows);
+  }
   parCountRows.sort((a, b) => b.value - a.value);
   assignPositions(parCountRows);
   bogeyOrWorseRows.sort((a, b) => b.value - a.value);
@@ -383,6 +413,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
     { key: `par-4-scoring-${mode}`, title: `Par 4 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[4], useParColoring: true },
     { key: `par-5-scoring-${mode}`, title: `Par 5 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[5], useParColoring: true },
     { key: `most-birdies-or-better-${mode}`, title: `Most Birdies or Better - ${label}`, columnLabel: "TOTAL", rows: birdieOrBetterRows },
+    { key: `most-birdies-${mode}`, title: `Most Birdies - ${label}`, columnLabel: "TOTAL", rows: birdieRows, note: "Birdies only; an eagle isn't counted." },
     { key: `most-pars-${mode}`, title: `Most Pars - ${label}`, columnLabel: "TOTAL", rows: parCountRows },
     { key: `most-bogeys-or-worse-${mode}`, title: `Most Bogeys or Worse - ${label}`, columnLabel: "TOTAL", rows: bogeyOrWorseRows },
     {
@@ -439,6 +470,13 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       rows: rankRates(parBirdieRows[par], 1, "high"),
       note: COMPLETED_CARDS_NOTE,
     })),
+    ...([4, 5] as const).map((par) => ({
+      key: `par-${par}-eagles-${mode}`,
+      title: `Par ${par} Eagles - ${label}`,
+      columnLabel: "TOTAL",
+      rows: parEagleRows[par],
+      emptyMessage: "No eagles.",
+    })),
     { key: `strokes-gained-${mode}`, title: `Strokes Gained - ${label}`, columnLabel: "TOTAL", rows: strokesGainedRows, useParColoring: true },
   ];
 }
@@ -451,13 +489,18 @@ export async function getScratchScoringCategories(championshipId?: string): Prom
   return getScoringCategories("scratch", championshipId);
 }
 
-type StreakKind = "under-par" | "par-or-better" | "par" | "bogey-or-worse";
+type StreakKind = "under-par" | "birdie" | "par-or-better" | "par" | "bogey-or-worse";
 
-/** Longest run of consecutive played holes (in hole order) matching the streak's condition. */
-export function longestStreak(scoreByHole: (number | undefined)[], holeInfos: HoleInfo[], kind: StreakKind): number {
+/**
+ * Longest run of consecutive played holes (in hole order) matching the streak's condition. With
+ * `onPar`, only that par's holes are in the run (PGA Tour's Consecutive Par 3 Birdies): the par 4s
+ * between two birdied par 3s don't break it, but an unbirdied or unplayed par 3 does.
+ */
+export function longestStreak(scoreByHole: (number | undefined)[], holeInfos: { par: number }[], kind: StreakKind, onPar?: number): number {
   let longest = 0;
   let current = 0;
   holeInfos.forEach((info, i) => {
+    if (onPar !== undefined && info.par !== onPar) return;
     const score = scoreByHole[i];
     if (score == null) {
       current = 0;
@@ -465,11 +508,53 @@ export function longestStreak(scoreByHole: (number | undefined)[], holeInfos: Ho
     }
     const relative = score - info.par;
     const matches =
-      kind === "under-par" ? relative <= -1 : kind === "par-or-better" ? relative <= 0 : kind === "par" ? relative === 0 : relative >= 1;
+      kind === "under-par" ? relative <= -1 : kind === "birdie" ? relative === -1 : kind === "par-or-better" ? relative <= 0 : kind === "par" ? relative === 0 : relative >= 1;
     current = matches ? current + 1 : 0;
     if (current > longest) longest = current;
   });
   return longest;
+}
+
+/**
+ * PGA Tour's Consecutive Birdies Streak (birdies only, an eagle ends it) and Consecutive Par 3, 4
+ * and 5 Birdies (birdie or better on each of that par's holes in turn). Each player's best single
+ * round: a run doesn't carry from one year's card to the next. Only players with a run of one or
+ * more are listed.
+ */
+export function birdieStreakCategories(
+  mode: ScoringMode,
+  players: { player: Player; rounds: { scoreByHole: (number | undefined)[]; holeInfos: { par: number }[] }[] }[],
+): StatCategory[] {
+  const best = (rounds: (typeof players)[number]["rounds"], kind: StreakKind, onPar?: number) =>
+    Math.max(0, ...rounds.map((r) => longestStreak(r.scoreByHole, r.holeInfos, kind, onPar)));
+  const table = (pick: (rounds: (typeof players)[number]["rounds"]) => number): StatRow[] => {
+    const rows = players.flatMap(({ player, rounds }) => {
+      const value = pick(rounds);
+      return value > 0 ? [{ player, value, display: String(value) }] : [];
+    });
+    rows.sort((a, b) => b.value - a.value);
+    assignPositions(rows);
+    return rows;
+  };
+  const label = mode === "nett" ? "Nett" : "Scratch";
+  return [
+    {
+      key: `longest-birdie-streak-${mode}`,
+      title: `Longest ${label} Birdie Streak`,
+      columnLabel: "TOTAL",
+      rows: table((rounds) => best(rounds, "birdie")),
+      emptyMessage: "No birdies.",
+      note: "Birdies only, so an eagle ends the run. Under Par Streak counts eagles too.",
+    },
+    ...([3, 4, 5] as const).map((par) => ({
+      key: `consecutive-par-${par}-birdies-${mode}`,
+      title: `Consecutive Par ${par} Birdies - ${label}`,
+      columnLabel: "TOTAL",
+      rows: table((rounds) => best(rounds, "under-par", par)),
+      emptyMessage: `No par ${par} birdies.`,
+      note: `Birdie or better on each par ${par} in turn, in one round.`,
+    })),
+  ];
 }
 
 async function getStreakCategoriesForMode(mode: ScoringMode, championshipId?: string): Promise<StatCategory[]> {
@@ -508,6 +593,10 @@ async function getStreakCategoriesForMode(mode: ScoringMode, championshipId?: st
     { key: `longest-par-or-better-streak-${mode}`, title: `Longest ${label} Par or Better Streak`, columnLabel: "TOTAL", rows: parOrBetterRows },
     { key: `longest-par-streak-${mode}`, title: `Longest ${label} Par Streak`, columnLabel: "TOTAL", rows: parRows },
     { key: `longest-bogey-or-worse-streak-${mode}`, title: `Longest ${label} Bogey or Worse Streak`, columnLabel: "TOTAL", rows: bogeyOrWorseRows },
+    ...birdieStreakCategories(
+      mode,
+      playerScores.map(({ player, scoreByHole }) => ({ player, rounds: [{ scoreByHole, holeInfos }] })),
+    ),
   ];
 }
 

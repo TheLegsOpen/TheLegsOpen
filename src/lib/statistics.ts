@@ -38,12 +38,14 @@ const HEADLINE_SCORING_KEYS = [
   "most-eagles-or-better",
 ];
 
+const GROSS_EAGLE_KEYS = ["most-eagles-or-better-scratch", "holes-per-eagle-scratch", "par-4-eagles-scratch", "par-5-eagles-scratch"];
+
 export function orderCategories(categories: StatCategory[], mode: "nett" | "scratch"): StatCategory[] {
   const headline = HEADLINE_SCORING_KEYS.flatMap((key) => categories.filter((c) => c.key === `${key}-${mode}`));
   return [...headline, ...categories.filter((c) => !headline.includes(c))].filter(
     // A gross eagle is rare enough that most years' scratch eagle cards would read "No eagles.", so
     // they only show in a year that had one. The tables list only players who made an eagle, so
     // empty means none. Still in the explorer either way.
-    (c) => !((c.key === "most-eagles-or-better-scratch" || c.key === "holes-per-eagle-scratch") && c.rows.length === 0),
+    (c) => !(GROSS_EAGLE_KEYS.includes(c.key) && c.rows.length === 0),
   );
 }
