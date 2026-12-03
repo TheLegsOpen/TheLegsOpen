@@ -9,7 +9,7 @@ import { getPlayoffs, applyPlayoffToEntries, getEligibleStablefordChampion } fro
 import type { Player, PlayerWithChampionshipAge } from "@/types/player";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
 import type { ChampionshipWinner } from "@/types/championship";
-import { teeHalf, type TeeHalf } from "@/lib/career-summary";
+import { fieldAverages, teeHalf, type TeeHalf } from "@/lib/career-summary";
 import type { Player as PayloadPlayer } from "@/payload-types";
 
 /**
@@ -92,6 +92,9 @@ export interface PlayerCompetitionResult {
   withdrawn?: boolean;
   /** Present only when hasScorecards is true on the parent PlayerYearResult. */
   holes?: HoleScore[];
+  /** Main and Scratch: that year's field average in strokes, and for each nine, for the career weighted averages. */
+  fieldAverage?: number;
+  fieldNines?: { front?: number; back?: number };
   /**
    * Stableford only. The Main champion can't also take the Stableford, so the board's own order
    * doesn't say who won it: Steven Leisegang's 2026 read "1" and Stevie Connelly's "2", though
@@ -183,6 +186,11 @@ export async function getPlayerResults(player: Player): Promise<PlayerYearResult
       const mainEntry = byCompetition.main.find((e) => e.player.name === player.name);
       if (!mainEntry || !mainEntry.started) return undefined;
 
+      // What the field averaged that year, nett in the Main and gross in the Scratch, for the
+      // career cards' weighted averages.
+      const mainField = fieldAverages(byCompetition.main);
+      const scratchField = fieldAverages(byCompetition.scratch);
+
       const finish = mainEntry.position === 1 ? "Winner" : mainEntry.tied ? `T${mainEntry.position}` : `${mainEntry.position}`;
       const stablefordEntry = byCompetition.stableford.find((e) => e.player.name === player.name);
       const scratchEntry = byCompetition.scratch.find((e) => e.player.name === player.name);
@@ -200,9 +208,9 @@ export async function getPlayerResults(player: Player): Promise<PlayerYearResult
         position: mainEntry.position,
         hasScorecards: true,
         teeHalf: teeHalf(mainEntry.teeTime, byCompetition.main.filter((e) => e.started).map((e) => e.teeTime)),
-        main: toResult(mainEntry),
+        main: { ...toResult(mainEntry), fieldAverage: mainField.round, fieldNines: mainField.nines },
         stableford: stablefordEntry && { ...toResult(stablefordEntry), stablefordTitle },
-        scratch: scratchEntry && toResult(scratchEntry),
+        scratch: scratchEntry && { ...toResult(scratchEntry), fieldAverage: scratchField.round, fieldNines: scratchField.nines },
       };
     }),
   );

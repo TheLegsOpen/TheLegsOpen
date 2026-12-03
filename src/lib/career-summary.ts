@@ -7,9 +7,13 @@
 import { parseTeeTimeMinutes } from "@/lib/data/tee-time-order";
 
 interface RoundResult {
+  /** Strokes: nett in the Main, gross in the Scratch. */
+  score?: number;
   toPar?: number;
   noReturn?: boolean;
   withdrawn?: boolean;
+  /** That year's field average in strokes, in the same competition, for PGA Tour-style weighting. */
+  fieldAverage?: number;
 }
 
 export interface CareerAverage {
@@ -18,9 +22,22 @@ export interface CareerAverage {
   rounds: number;
 }
 
+/**
+ * A career average in strokes, and PGA Tour's weighted version of it (their Scoring Average, stat
+ * 120): each round's strokes plus an adjustment of par less that year's field average, so a 90 on
+ * a day the field averaged 95 counts for more than a 90 on a day it averaged 85.
+ */
+export interface StrokeAverage {
+  average: number;
+  rounds: number;
+  /** Only from rounds whose field average is known: a winner's year with no scorecards has none. */
+  weighted?: number;
+  weightedRounds: number;
+}
+
 export interface CareerSummary {
-  nett?: CareerAverage;
-  gross?: CareerAverage;
+  nett?: StrokeAverage;
+  gross?: StrokeAverage;
   subPar?: { nett: SubParRecord; gross: SubParRecord };
   nines?: { nett?: NineAverages; gross?: NineAverages };
   teeTimes?: { nett?: TeeTimeAverages; gross?: TeeTimeAverages };
@@ -34,14 +51,42 @@ export function average(rounds: (RoundResult | undefined)[]): CareerAverage | un
   return { average: scores.reduce((sum, r) => sum + r.toPar, 0) / scores.length, rounds: scores.length };
 }
 
-/** PGA Tour's Scoring Average, to par rather than in strokes, since the courses' pars differ: nett from the Main, gross from the Scratch. */
-export function careerScoringAverage(results: { main: RoundResult; scratch?: RoundResult }[]): CareerSummary {
-  const summary: CareerSummary = {};
+/** Scoring average to par, nett from the Main, gross from the Scratch: for comparisons across courses whose pars differ. */
+export function careerScoringAverage(results: { main: RoundResult; scratch?: RoundResult }[]): { nett?: CareerAverage; gross?: CareerAverage } {
+  const summary: { nett?: CareerAverage; gross?: CareerAverage } = {};
   const nett = average(results.map((r) => r.main));
   const gross = average(results.map((r) => r.scratch));
   if (nett) summary.nett = nett;
   if (gross) summary.gross = gross;
   return summary;
+}
+
+/** One round's (or nine's) strokes and, when the field's average is known, its adjustment: par less that average. */
+interface Scored {
+  strokes: number;
+  adjustment?: number;
+}
+
+function strokeAverage(scores: Scored[]): StrokeAverage | undefined {
+  if (scores.length === 0) return undefined;
+  const weighted = scores.filter((s): s is Required<Scored> => s.adjustment !== undefined);
+  return {
+    average: scores.reduce((sum, s) => sum + s.strokes, 0) / scores.length,
+    rounds: scores.length,
+    weighted: weighted.length > 0 ? weighted.reduce((sum, s) => sum + s.strokes + s.adjustment, 0) / weighted.length : undefined,
+    weightedRounds: weighted.length,
+  };
+}
+
+/** A completed round's strokes and adjustment. A no-return or a withdrawal isn't a round's score. */
+function roundScore(round: RoundResult | undefined): Scored | undefined {
+  if (!round || round.noReturn || round.withdrawn || round.score === undefined) return undefined;
+  const par = round.toPar === undefined ? undefined : round.score - round.toPar;
+  return { strokes: round.score, adjustment: par !== undefined && round.fieldAverage !== undefined ? par - round.fieldAverage : undefined };
+}
+
+function roundAverage(rounds: (RoundResult | undefined)[]): StrokeAverage | undefined {
+  return strokeAverage(rounds.map(roundScore).filter((s): s is Scored => s !== undefined));
 }
 
 export interface SubParRecord {
@@ -75,35 +120,48 @@ export function subParRounds(results: { year: number; main: RoundResult; scratch
 
 interface CardResult extends RoundResult {
   holes?: { holeNumber: number; par: number; value?: number }[];
+  /** That year's field average for each nine in strokes, in the same competition. */
+  fieldNines?: { front?: number; back?: number };
 }
 
 export interface NineAverages {
-  front?: CareerAverage;
-  back?: CareerAverage;
+  front?: StrokeAverage;
+  back?: StrokeAverage;
 }
 
-function nineToPar(holes: NonNullable<CardResult["holes"]>, first: number): number | undefined {
-  let total = 0;
+const SIDES = [["front", 1], ["back", 10]] as const;
+
+/** A complete nine's strokes and par, or nothing if any of its holes has no score. */
+function nineScore(holes: NonNullable<CardResult["holes"]>, first: number): { strokes: number; par: number } | undefined {
+  let strokes = 0;
+  let par = 0;
   for (let n = first; n < first + 9; n++) {
     const hole = holes.find((h) => h.holeNumber === n);
     if (hole?.value === undefined) return undefined;
-    total += hole.value - hole.par;
+    strokes += hole.value;
+    par += hole.par;
   }
-  return total;
+  return { strokes, par };
 }
 
 function sideAverages(cards: (CardResult | undefined)[]): NineAverages {
   const sides: NineAverages = {};
-  for (const [side, first] of [["front", 1], ["back", 10]] as const) {
+  for (const [side, first] of SIDES) {
     // Every complete nine, as the Statistics page's Best Front 9 and Best Back 9 count them: a
     // no-return's finished front nine is a real front nine. A year with no scorecard has none.
-    const nines = cards.flatMap((card) => (card?.holes ? [nineToPar(card.holes, first)] : [])).filter((n): n is number => n !== undefined);
-    if (nines.length > 0) sides[side] = { average: nines.reduce((sum, n) => sum + n, 0) / nines.length, rounds: nines.length };
+    const nines = cards.flatMap((card): Scored[] => {
+      const nine = card?.holes && nineScore(card.holes, first);
+      if (!nine) return [];
+      const field = card.fieldNines?.[side];
+      return [{ strokes: nine.strokes, adjustment: field === undefined ? undefined : nine.par - field }];
+    });
+    const figure = strokeAverage(nines);
+    if (figure) sides[side] = figure;
   }
   return sides;
 }
 
-/** Front 9 and back 9 scoring average to par, nett from the Main and gross from the Scratch. */
+/** Front 9 and back 9 scoring average in strokes, and weighted, nett from the Main and gross from the Scratch. */
 export function nineAverages(results: { main: CardResult; scratch?: CardResult }[]): { nett?: NineAverages; gross?: NineAverages } {
   const out: { nett?: NineAverages; gross?: NineAverages } = {};
   const nett = sideAverages(results.map((r) => r.main));
@@ -111,6 +169,17 @@ export function nineAverages(results: { main: CardResult; scratch?: CardResult }
   if (nett.front || nett.back) out.nett = nett;
   if (gross.front || gross.back) out.gross = gross;
   return out;
+}
+
+/**
+ * A year's field averages in one competition, to weight each player's figures against: every
+ * completed round, and every complete nine (a no-return's included, as for the player's own).
+ */
+export function fieldAverages(entries: CardResult[]): { round?: number; nines: { front?: number; back?: number } } {
+  const mean = (values: number[]) => (values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : undefined);
+  const rounds = entries.map(roundScore).filter((s): s is Scored => s !== undefined);
+  const nine = (first: number) => mean(entries.flatMap((e) => (e.holes ? [nineScore(e.holes, first)?.strokes] : [])).filter((n): n is number => n !== undefined));
+  return { round: mean(rounds.map((r) => r.strokes)), nines: { front: nine(1), back: nine(10) } };
 }
 
 export type TeeHalf = "early" | "late";
@@ -130,11 +199,11 @@ export function teeHalf(teeTime: string, fieldTeeTimes: string[]): TeeHalf | und
 }
 
 export interface TeeTimeAverages {
-  early?: CareerAverage;
-  late?: CareerAverage;
+  early?: StrokeAverage;
+  late?: StrokeAverage;
 }
 
-/** PGA Tour's Early and Late Scoring Average, by half of the field rather than morning and afternoon. */
+/** PGA Tour's Early and Late Scoring Average, in strokes and weighted, by half of the field rather than morning and afternoon. */
 export function teeTimeAverages(
   results: { teeHalf?: TeeHalf; main: RoundResult; scratch?: RoundResult }[],
 ): { nett?: TeeTimeAverages; gross?: TeeTimeAverages } {
@@ -142,7 +211,7 @@ export function teeTimeAverages(
   for (const [mode, pick] of [["nett", (r: (typeof results)[number]) => r.main], ["gross", (r: (typeof results)[number]) => r.scratch]] as const) {
     const halves: TeeTimeAverages = {};
     for (const half of ["early", "late"] as const) {
-      const figure = average(results.filter((r) => r.teeHalf === half).map(pick));
+      const figure = roundAverage(results.filter((r) => r.teeHalf === half).map(pick));
       if (figure) halves[half] = figure;
     }
     if (halves.early || halves.late) out[mode] = halves;
@@ -159,6 +228,11 @@ export function formatAverageToPar(value: number): string {
   return rounded > 0 ? `+${rounded.toFixed(1)}` : `-${Math.abs(rounded).toFixed(1)}`;
 }
 
+/** "85.8": a stroke average to one place. */
+export function formatStrokeAverage(value: number): string {
+  return (Math.round(value * 10) / 10).toFixed(1);
+}
+
 /** A career average is ranked from this many rounds (or nines), so one good year can't top the list. */
 export const CAREER_RANK_MINIMUM = 3;
 
@@ -169,13 +243,13 @@ export interface CareerRank {
 
 /**
  * Every figure a career summary shows that can be ranked, keyed as the Stats tab looks them up:
- * the averages lowest first, from `minimum` rounds, on the figure shown to one place; rounds under
- * par most first, among everyone with a completed round.
+ * the averages on their weighted figure, lowest first, from `minimum` weighted rounds, as shown to
+ * one place; rounds under par most first, among everyone with a completed round.
  */
 function rankableFigures(summary: CareerSummary, minimum: number): { key: string; shown: number; order: "low" | "high" }[] {
   const figures: { key: string; shown: number; order: "low" | "high" }[] = [];
-  const addAverage = (key: string, figure: CareerAverage | undefined) => {
-    if (figure && figure.rounds >= minimum) figures.push({ key, shown: Math.sign(figure.average) * Math.round(Math.abs(figure.average) * 10), order: "low" });
+  const addAverage = (key: string, figure: StrokeAverage | undefined) => {
+    if (figure?.weighted !== undefined && figure.weightedRounds >= minimum) figures.push({ key, shown: Math.round(figure.weighted * 10), order: "low" });
   };
   addAverage("nett", summary.nett);
   addAverage("gross", summary.gross);
@@ -212,5 +286,10 @@ export function rankCareerSummaries(summaries: Map<string, CareerSummary>, minim
 export function careerSummary(
   results: { year: number; teeHalf?: TeeHalf; main: CardResult; scratch?: CardResult }[],
 ): CareerSummary {
-  return { ...careerScoringAverage(results), subPar: subParRounds(results), nines: nineAverages(results), teeTimes: teeTimeAverages(results) };
+  const summary: CareerSummary = { subPar: subParRounds(results), nines: nineAverages(results), teeTimes: teeTimeAverages(results) };
+  const nett = roundAverage(results.map((r) => r.main));
+  const gross = roundAverage(results.map((r) => r.scratch));
+  if (nett) summary.nett = nett;
+  if (gross) summary.gross = gross;
+  return summary;
 }

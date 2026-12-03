@@ -1,8 +1,52 @@
 import { describe, expect, it } from "vitest";
 
-import { careerScoringAverage, formatAverageToPar, nineAverages, rankCareerSummaries, subParRounds, teeHalf, teeTimeAverages } from "@/lib/career-summary";
+import {
+  careerScoringAverage,
+  careerSummary,
+  fieldAverages,
+  formatAverageToPar,
+  formatStrokeAverage,
+  nineAverages,
+  rankCareerSummaries,
+  subParRounds,
+  teeHalf,
+  teeTimeAverages,
+} from "@/lib/career-summary";
 
-const round = (toPar: number, extra: { noReturn?: boolean; withdrawn?: boolean } = {}) => ({ position: 1, tied: false, toPar, ...extra });
+// A par-72 round, given to par; its strokes follow.
+const round = (toPar: number, extra: { noReturn?: boolean; withdrawn?: boolean; fieldAverage?: number } = {}) => ({
+  position: 1,
+  tied: false,
+  score: 72 + toPar,
+  toPar,
+  ...extra,
+});
+
+describe("careerSummary scoring average", () => {
+  it("averages strokes over completed rounds, and weights each by par less that year's field average", () => {
+    const summary = careerSummary([
+      // An easy year: the field averaged 80 on a par 72, so his 82 is adjusted by -8 to 74.
+      { year: 2026, main: round(10, { fieldAverage: 80 }) },
+      // A hard year: the field averaged 96, so his 90 is adjusted by -24 to 66.
+      { year: 2025, main: round(18, { fieldAverage: 96 }) },
+      { year: 2024, main: round(0, { noReturn: true, fieldAverage: 90 }) },
+    ]);
+    expect(summary.nett).toEqual({ average: 86, rounds: 2, weighted: 70, weightedRounds: 2 });
+  });
+
+  it("weights only the rounds whose field average is known", () => {
+    // A winner's year with no scorecards: his round counts in strokes, not in the weighted figure.
+    const summary = careerSummary([{ year: 2026, main: round(10, { fieldAverage: 80 }) }, { year: 2014, main: round(-4) }]);
+    expect(summary.nett).toEqual({ average: 75, rounds: 2, weighted: 74, weightedRounds: 1 });
+  });
+});
+
+describe("formatStrokeAverage", () => {
+  it("shows one decimal", () => {
+    expect(formatStrokeAverage(85.75)).toBe("85.8");
+    expect(formatStrokeAverage(86)).toBe("86.0");
+  });
+});
 
 describe("careerScoringAverage", () => {
   it("averages nett and gross to par over completed rounds only", () => {
@@ -67,13 +111,37 @@ describe("nineAverages", () => {
       { main: { toPar: -2 } },
     ];
     expect(nineAverages(results)).toEqual({
-      nett: { front: { average: 3, rounds: 2 }, back: { average: -1, rounds: 1 } },
-      gross: { front: { average: 10, rounds: 2 }, back: { average: 10, rounds: 1 } },
+      nett: { front: { average: 39, rounds: 2, weightedRounds: 0 }, back: { average: 35, rounds: 1, weightedRounds: 0 } },
+      gross: { front: { average: 46, rounds: 2, weightedRounds: 0 }, back: { average: 46, rounds: 1, weightedRounds: 0 } },
+    });
+  });
+
+  it("weights each nine by its par less the field's average for that nine", () => {
+    // Par 36 each side; the field averaged 40 out and 44 back.
+    const fieldNines = { front: 40, back: 44 };
+    const results = [{ main: { holes: card(nine(2), nine(4)), fieldNines } }];
+    expect(nineAverages(results).nett).toEqual({
+      front: { average: 38, rounds: 1, weighted: 34, weightedRounds: 1 },
+      back: { average: 40, rounds: 1, weighted: 32, weightedRounds: 1 },
     });
   });
 
   it("leaves out a side with no complete nines", () => {
     expect(nineAverages([{ main: { toPar: 0, noReturn: true, holes: card(missingLast(2), missingLast(2)) } }])).toEqual({});
+  });
+});
+
+describe("fieldAverages", () => {
+  const card = (toPars: number[]) => toPars.map((toPar, i) => ({ holeNumber: i + 1, par: 4, value: 4 + toPar }));
+  it("averages the field's completed rounds, and every complete nine a no-return's included", () => {
+    const entries = [
+      { score: 80, toPar: 8, holes: card([...Array(9).fill(0), 1, 1, 1, 1, 1, 1, 1, 1, 0]) },
+      { score: 90, toPar: 18, holes: card([2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]) },
+      // Picked up on the back nine: no round, but his front nine (36 + 9) counts.
+      { noReturn: true, holes: card(Array(9).fill(1)) },
+      { withdrawn: true, score: 100 },
+    ];
+    expect(fieldAverages(entries)).toEqual({ round: 85, nines: { front: (36 + 54 + 45) / 3, back: (44 + 45) / 2 } });
   });
 });
 
@@ -97,7 +165,7 @@ describe("teeHalf", () => {
 });
 
 describe("teeTimeAverages", () => {
-  it("averages completed rounds to par by half of the field, nett and gross", () => {
+  it("averages completed rounds in strokes by half of the field, nett and gross", () => {
     const results = [
       { teeHalf: "early" as const, main: round(2), scratch: round(14) },
       { teeHalf: "early" as const, main: round(4), scratch: round(16) },
@@ -107,15 +175,29 @@ describe("teeTimeAverages", () => {
       { main: round(9), scratch: round(20) },
     ];
     expect(teeTimeAverages(results)).toEqual({
-      nett: { early: { average: 3, rounds: 2 }, late: { average: -1, rounds: 1 } },
-      gross: { early: { average: 15, rounds: 2 }, late: { average: 11, rounds: 1 } },
+      nett: { early: { average: 75, rounds: 2, weightedRounds: 0 }, late: { average: 71, rounds: 1, weightedRounds: 0 } },
+      gross: { early: { average: 87, rounds: 2, weightedRounds: 0 }, late: { average: 83, rounds: 1, weightedRounds: 0 } },
     });
   });
 });
 
 describe("rankCareerSummaries", () => {
-  const avg = (average: number, rounds: number) => ({ average, rounds });
+  const avg = (weighted: number, rounds: number) => ({ average: 80, rounds, weighted, weightedRounds: rounds });
   const sub = (rounds: number) => ({ nett: { rounds, bestStreak: rounds }, gross: { rounds: 0, bestStreak: 0 } });
+
+  it("ranks on the weighted figure, not the actual one", () => {
+    const ranks = rankCareerSummaries(
+      new Map([
+        ["a", { nett: { average: 70, rounds: 3, weighted: 75, weightedRounds: 3 } }],
+        ["b", { nett: { average: 80, rounds: 3, weighted: 72, weightedRounds: 3 } }],
+        // Three rounds, but only two with a field average: not enough to rank.
+        ["c", { nett: { average: 60, rounds: 3, weighted: 60, weightedRounds: 2 } }],
+      ]),
+    );
+    expect(ranks.get("b")?.nett).toEqual({ position: 1, tied: false });
+    expect(ranks.get("a")?.nett).toEqual({ position: 2, tied: false });
+    expect(ranks.get("c")?.nett).toBeUndefined();
+  });
 
   it("ranks each average lowest first among players with at least three rounds, ties on the figure shown", () => {
     const ranks = rankCareerSummaries(
