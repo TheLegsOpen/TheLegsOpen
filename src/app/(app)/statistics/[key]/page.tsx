@@ -42,7 +42,7 @@ export async function generateMetadata({ params, searchParams }: StatDetailPageP
   if (year === ALL_TIME) {
     const all = await getAllTimeCategories();
     const category = [...all.nett, ...all.scratch, ...all.streaks, ...all.driving, ...all.approach, ...all.putting].find((c) => c.key === key);
-    return { title: category ? `${category.title} | All-time Statistics` : "All-time Statistics", description: "Career rankings over every Legs Open." };
+    return { title: category ? `${category.title} | All-time Statistics` : "All-time Statistics", description: "Career rankings over every Legs Open.", robots: { index: false, follow: false } };
   }
   const championship = year ? await getChampionshipByYear(Number(year)) : undefined;
   const [nettScoring, scratchScoring, streaks, driving, approach, putting] = await Promise.all([

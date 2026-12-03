@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
@@ -11,7 +10,7 @@ import { PlayoffsBoard } from "@/components/statistics/playoffs-board";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
 import { ALL_TIME, orderAllTimeCategories, orderCategories, type StatCategory } from "@/lib/statistics";
-import { cn, playerSlug } from "@/lib/utils";
+import { playerSlug } from "@/lib/utils";
 import type { HoleToughnessRow } from "@/lib/data/scoring-statistics";
 import type { PlayoffResult } from "@/lib/data/playoffs";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
@@ -41,27 +40,6 @@ interface StatPreviewBoardProps {
    * profile (there's no one card to pop up), and Full rankings to the All-time rankings page.
    */
   allTime?: boolean;
-  /** The This year / All-time switch above the boards, on the Statistics pages. */
-  viewToggle?: boolean;
-}
-
-/** This year's Statistics or All-time, as two linked pills. */
-function ViewToggle({ allTime }: { allTime: boolean }) {
-  const pill = (active: boolean) =>
-    cn(
-      "rounded-full border px-4 py-2 text-sm font-bold uppercase tracking-wide transition-colors",
-      active ? "border-accent bg-accent text-accent-foreground" : "border-surface-dark-foreground/30 text-surface-dark-foreground hover:border-accent hover:text-accent",
-    );
-  return (
-    <nav aria-label="Statistics period" className="mr-auto flex gap-2">
-      <Link href="/statistics" aria-current={allTime ? undefined : "page"} className={pill(!allTime)}>
-        This year
-      </Link>
-      <Link href="/statistics/all-time" aria-current={allTime ? "page" : undefined} className={pill(allTime)}>
-        All-time
-      </Link>
-    </nav>
-  );
 }
 
 const SECTION_CATEGORIES: Record<CategorySection, keyof StatPreviewBoardProps> = {
@@ -90,7 +68,6 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
     championshipYear,
     playerFilter = false,
     allTime = false,
-    viewToggle = false,
   } = props;
   const router = useRouter();
   const [highlightId, setHighlightId] = useState<string>("");
@@ -118,7 +95,6 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap justify-end gap-3">
-        {viewToggle ? <ViewToggle allTime={allTime} /> : null}
         {playerFilter ? (
           <label className="relative inline-flex items-center gap-2 rounded-full border border-surface-dark-foreground/30 px-4 py-2 text-sm font-bold uppercase tracking-wide text-surface-dark-foreground transition-colors hover:border-accent">
             <span className="sr-only">Highlight a player</span>

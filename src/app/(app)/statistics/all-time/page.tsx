@@ -13,6 +13,8 @@ import { getSponsorClock } from "@/lib/data/sponsor-clock";
 export const metadata: Metadata = {
   title: "All-time Statistics",
   description: "Career statistics over every Legs Open since 2013, ranked across every player.",
+  // Not linked from the site: reached by its address only, and kept out of search.
+  robots: { index: false, follow: false },
 };
 
 // As /statistics: on-demand rendering, with the career tables themselves cached until a scorecard,
@@ -40,7 +42,6 @@ export default async function AllTimeStatisticsPage() {
         <Container className="grid grid-cols-1 gap-x-5 gap-y-10 py-12 sm:py-16 xl:grid-cols-main-side xl:items-start">
           <StatPreviewBoard
             allTime
-            viewToggle
             nettCategories={categories.nett}
             scratchCategories={categories.scratch}
             streakCategories={categories.streaks}
