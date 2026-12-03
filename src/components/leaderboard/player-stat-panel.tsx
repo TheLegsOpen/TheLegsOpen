@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { cn, ordinal } from "@/lib/utils";
 import { scorePillClass, TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
@@ -34,10 +34,17 @@ function StatCard({ title, children }: { title: string; children: React.ReactNod
 
 /**
  * The tables that list only players who made one (eagles, birdie runs) leave out everyone on
- * nought. A player with a row in `present` played, so his missing figure is 0, not unknown.
+ * nought. A player with a row in the `presentKey` table played, so his missing figure is 0, not
+ * unknown, and he ranks below everyone listed, tied with the rest of the field on 0.
  */
-function orZero(row: StatRow | undefined, present: StatRow | undefined): StatRow | undefined {
-  return row ?? (present ? { ...present, value: 0, display: "0", position: undefined, tied: undefined } : undefined);
+function orZero(categories: StatCategory[], key: string, presentKey: string, playerId: string): StatRow | undefined {
+  const row = findRow(categories, key, playerId);
+  if (row) return row;
+  const field = categories.find((c) => c.key === presentKey)?.rows ?? [];
+  const present = field.find((r) => r.player.id === playerId);
+  if (!present) return undefined;
+  const ahead = (categories.find((c) => c.key === key)?.rows ?? []).filter((r) => r.value > 0).length;
+  return { ...present, value: 0, display: "0", position: ahead + 1, tied: field.length - ahead > 1, unranked: undefined };
 }
 
 function StatValue({ row, useParColoring, label }: { row: StatRow | undefined; useParColoring?: boolean; label: string }) {
@@ -90,12 +97,13 @@ function ScoringCards({
   // statistics.ts): those show on the career cards alone. Only a year has the best nines.
   const oneYear = has("best-front-9");
   // Tables that list only players who made one: anyone else who played is on nought.
-  const eagles = orZero(row("most-eagles-or-better"), birdies);
-  const par4Eagles = orZero(row("par-4-eagles"), birdies);
-  const par5Eagles = orZero(row("par-5-eagles"), birdies);
+  const zero = (key: string, presentKey: string) => orZero(categories, `${key}-${mode}`, `${presentKey}-${mode}`, playerId);
+  const eagles = zero("most-eagles-or-better", "most-birdies-or-better");
+  const par4Eagles = zero("par-4-eagles", "most-birdies-or-better");
+  const par5Eagles = zero("par-5-eagles", "most-birdies-or-better");
   // Career only: one championship is one round, so a per-round average there would only repeat the counts.
   const birdieAverage = row("birdie-average");
-  const inSixties = orZero(findRow(categories, "rounds-in-the-60s-nett", playerId), birdieAverage);
+  const inSixties = orZero(categories, "rounds-in-the-60s-nett", "birdie-average-nett", playerId);
 
   return (
     // auto-fit rather than a fixed number of columns: the cards wrap to fit the popup or the
@@ -158,47 +166,56 @@ function ScoringCards({
   );
 }
 
+const STREAK_MODES = [
+  { mode: "nett", label: "Nett" },
+  { mode: "scratch", label: "Scratch" },
+] as const;
+
+/** Nett and scratch side by side, a row of each in every card. */
 function StreakCards({ categories, playerId, oneYear }: { categories: StatCategory[]; playerId: string; oneYear: boolean }) {
-  const [mode, setMode] = useState<ScoringMode>("nett");
   const row = (key: string) => findRow(categories, key, playerId);
-  const label = mode === "nett" ? "Nett" : "Scratch";
-  const parOrBetter = row(`longest-par-or-better-streak-${mode}`);
   // The under-par and birdie tables list only players with a run, so a player who has a streak
-  // row but none there simply never had one: that's 0, not a missing figure.
-  const run = (key: string) => orZero(row(key), parOrBetter);
+  // row but none there simply never had one: that's 0, ranked with everyone else on 0.
+  const run = (key: string, mode: ScoringMode) => orZero(categories, key, `longest-par-or-better-streak-${mode}`, playerId);
+  const modeRow = (label: string, children: React.ReactNode) => (
+    <div className="flex w-full flex-col gap-2">
+      <p className="text-xs font-bold uppercase tracking-wide text-surface-dark-foreground/70">{label}</p>
+      <div className="flex flex-wrap gap-6">{children}</div>
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex gap-2" role="group" aria-label="Nett or scratch streaks">
-        {(["nett", "scratch"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            onClick={() => setMode(m)}
-            className={cn(
-              "border px-3 py-1 text-xs font-bold uppercase tracking-wide transition-colors",
-              mode === m ? "border-accent text-accent" : "border-surface-dark-foreground/30 text-surface-dark-foreground/70 hover:text-accent",
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+      <StatCard title="Longest streaks">
+        {STREAK_MODES.map(({ mode, label }) => (
+          <Fragment key={mode}>
+            {modeRow(
+              label,
+              <>
+                <StatValue row={run(`longest-under-par-streak-${mode}`, mode)} label="Under Par" />
+                {oneYear ? null : <StatValue row={run(`longest-birdie-streak-${mode}`, mode)} label="Birdies" />}
+                <StatValue row={row(`longest-par-or-better-streak-${mode}`)} label="Par or Better" />
+                <StatValue row={row(`longest-par-streak-${mode}`)} label="Par" />
+                <StatValue row={row(`longest-bogey-or-worse-streak-${mode}`)} label="Bogey or Worse" />
+              </>,
             )}
-          >
-            {m === "nett" ? "Nett" : "Scratch"}
-          </button>
+          </Fragment>
         ))}
-      </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
-        <StatCard title={`Longest streaks - ${label}`}>
-          <StatValue row={run(`longest-under-par-streak-${mode}`)} label="Under Par" />
-          {oneYear ? null : <StatValue row={run(`longest-birdie-streak-${mode}`)} label="Birdies" />}
-          <StatValue row={parOrBetter} label="Par or Better" />
-          <StatValue row={row(`longest-par-streak-${mode}`)} label="Par" />
-          <StatValue row={row(`longest-bogey-or-worse-streak-${mode}`)} label="Bogey or Worse" />
-        </StatCard>
-        <StatCard title={`Consecutive birdies by par - ${label}`}>
-          <StatValue row={run(`consecutive-par-3-birdies-${mode}`)} label="Par 3s" />
-          <StatValue row={run(`consecutive-par-4-birdies-${mode}`)} label="Par 4s" />
-          <StatValue row={run(`consecutive-par-5-birdies-${mode}`)} label="Par 5s" />
-        </StatCard>
-      </div>
+      </StatCard>
+      <StatCard title="Consecutive birdies by par">
+        {STREAK_MODES.map(({ mode, label }) => (
+          <Fragment key={mode}>
+            {modeRow(
+              label,
+              <>
+                <StatValue row={run(`consecutive-par-3-birdies-${mode}`, mode)} label="Par 3s" />
+                <StatValue row={run(`consecutive-par-4-birdies-${mode}`, mode)} label="Par 4s" />
+                <StatValue row={run(`consecutive-par-5-birdies-${mode}`, mode)} label="Par 5s" />
+              </>,
+            )}
+          </Fragment>
+        ))}
+      </StatCard>
     </div>
   );
 }
