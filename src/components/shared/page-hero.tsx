@@ -53,9 +53,11 @@ interface PageHeroProps {
    * Times and Statistics, which theopen.com sets on the banner itself rather than in a strip below.
    */
   overlay?: React.ReactNode;
+  /** The admin's banner Title is empty: the h1 stays for screen readers and search but isn't drawn. */
+  hideTitle?: boolean;
 }
 
-export function PageHero({ eyebrow, title, description, breadcrumbs, variant = "light", size = "large", heightPx, imageLabel, imageUrl, imagePosition, titleNode, titleClassName, overlay, shade = "bottom" }: PageHeroProps) {
+export function PageHero({ eyebrow, title, description, breadcrumbs, variant = "light", size = "large", heightPx, imageLabel, imageUrl, imagePosition, titleNode, titleClassName, overlay, shade = "bottom", hideTitle }: PageHeroProps) {
   const slim = size === "slim";
   if (variant === "photo") {
     return (
@@ -95,7 +97,15 @@ export function PageHero({ eyebrow, title, description, breadcrumbs, variant = "
             {eyebrow ? (
               <span className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">{eyebrow}</span>
             ) : null}
-            <h1 className={titleClassName ?? (slim ? "font-display text-[32px] font-bold leading-tight sm:text-[40px]" : "font-display font-bold text-display-lg text-balance")}>{titleNode ?? title}</h1>
+            <h1
+              className={
+                hideTitle
+                  ? "sr-only"
+                  : (titleClassName ?? (slim ? "font-display text-[32px] font-bold leading-tight sm:text-[40px]" : "font-display font-bold text-display-lg text-balance"))
+              }
+            >
+              {titleNode ?? title}
+            </h1>
             {description ? (
               // Compact heroes always hold room for two lines of description (2 x the 28px
               // text-lg line). The block is bottom-aligned, so without this a description that
@@ -128,7 +138,7 @@ export function PageHero({ eyebrow, title, description, breadcrumbs, variant = "
           {eyebrow ? (
             <span className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">{eyebrow}</span>
           ) : null}
-          <h1 className={titleClassName ?? "font-display font-bold text-display-lg text-balance text-primary"}>{titleNode ?? title}</h1>
+          <h1 className={hideTitle ? "sr-only" : (titleClassName ?? "font-display font-bold text-display-lg text-balance text-primary")}>{titleNode ?? title}</h1>
           {description ? (
             <p className="max-w-2xl text-base text-muted-foreground sm:text-lg">{description}</p>
           ) : null}

@@ -43,6 +43,7 @@ export default async function FieldPage() {
         imagePosition={banners.fieldPosition}
         eyebrow={banners.fieldEyebrow}
         title={banners.fieldTitle}
+        hideTitle={banners.titleHidden.field}
         description={description}
       />
       {fieldChampionship && upcoming ? (

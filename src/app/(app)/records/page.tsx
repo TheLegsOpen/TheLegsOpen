@@ -28,6 +28,7 @@ export default async function RecordsPage() {
         imagePosition={banners.recordsPosition}
         eyebrow={banners.recordsEyebrow}
         title={banners.recordsTitle}
+        hideTitle={banners.titleHidden.records}
         description={banners.recordsDescription}
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Records" }]}
       />

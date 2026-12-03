@@ -76,7 +76,23 @@ export interface PageBanners {
   previousOpensEyebrow?: string;
   previousOpensTitle: string;
   previousOpensDescription?: string;
+  /** Banners whose Title is empty in the admin: the page hides its heading (keeping it for screen readers and search). */
+  titleHidden: Record<BannerKey, boolean>;
 }
+
+type BannerKey = "leaderboard" | "teeTimes" | "venues" | "field" | "statistics" | "records" | "liveBlog" | "latest" | "previousOpens";
+
+const NO_TITLES_HIDDEN: Record<BannerKey, boolean> = {
+  leaderboard: false,
+  teeTimes: false,
+  venues: false,
+  field: false,
+  statistics: false,
+  records: false,
+  liveBlog: false,
+  latest: false,
+  previousOpens: false,
+};
 
 const DEFAULTS = {
   leaderboardTitle: "Leaderboard",
@@ -93,8 +109,9 @@ const DEFAULTS = {
 /**
  * Eyebrows and descriptions show exactly what the admin holds: empty means nothing on the page.
  * They used to fall back to wording written here, so a banner could show text (Records' "Since
- * 2013 / The roll of honour…") that appeared nowhere in the admin. Titles still fall back to the
- * page's name, since every page needs a heading.
+ * 2013 / The roll of honour…") that appeared nowhere in the admin. An empty Title hides the
+ * heading too, but the page still needs one for screen readers and search, so it keeps the page's
+ * name as a heading that isn't drawn (see `titleHidden`).
  */
 function optional(value: string | null | undefined): string | undefined {
   return value?.trim() ? value : undefined;
@@ -151,10 +168,21 @@ async function fetchPageBanners(): Promise<PageBanners> {
     previousOpensTitle: settings.previousOpensTitle || DEFAULTS.previousOpensTitle,
     previousOpensDescription: optional(settings.previousOpensDescription),
     playerProfileEyebrow: optional(settings.playerProfileEyebrow),
+    titleHidden: {
+      leaderboard: !optional(settings.leaderboardTitle),
+      teeTimes: !optional(settings.teeTimesTitle),
+      venues: !optional(settings.venuesTitle),
+      field: !optional(settings.fieldTitle),
+      statistics: !optional(settings.statisticsTitle),
+      records: !optional(settings.recordsTitle),
+      liveBlog: !optional(settings.liveBlogTitle),
+      latest: !optional(settings.latestTitle),
+      previousOpens: !optional(settings.previousOpensTitle),
+    },
   };
 }
 
-const FALLBACK: PageBanners = { ...DEFAULTS };
+const FALLBACK: PageBanners = { ...DEFAULTS, titleHidden: NO_TITLES_HIDDEN };
 
 // Falls back to plain defaults instead of throwing -- see the same fallback on getSiteTheme
 // (src/lib/data/site-theme.ts) for why: a Supabase pooler timeout shouldn't 500 a whole page.

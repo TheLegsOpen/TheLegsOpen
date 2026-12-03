@@ -47,7 +47,7 @@ export const PageBanners: GlobalConfig = {
     afterChange: [revalidatePageBanners],
   },
   admin: {
-    description: "Banner photo and text shown at the top of each listing page. What you see here is exactly what shows: an empty Eyebrow or Description shows nothing. An empty Title falls back to the page's name (every page needs a heading), and an empty image to the generated placeholder.",
+    description: "Banner photo and text shown at the top of each listing page. What you see here is exactly what shows: an empty Eyebrow, Title or Description shows nothing (an empty Title is still read out to screen readers and search engines as the page's name), and an empty image shows the generated placeholder.",
   },
   fields: [
     {

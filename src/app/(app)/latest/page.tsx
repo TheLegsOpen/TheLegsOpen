@@ -38,7 +38,9 @@ export default async function LatestPage() {
       <div className="border-b border-border bg-secondary/60">
         <Container className="py-6 sm:py-8">
           <h1 className="font-display text-[24px] leading-tight sm:text-[30px]">
-            {banners.latestTitle} <span className="block font-bold">{today()}</span>
+            {/* An empty Title in the admin leaves just the date showing; the page's name stays for screen readers and search. */}
+            <span className={banners.titleHidden.latest ? "sr-only" : undefined}>{banners.latestTitle}</span>{" "}
+            <span className="block font-bold">{today()}</span>
           </h1>
         </Container>
       </div>

@@ -28,6 +28,7 @@ export default async function PreviousOpensPage() {
         imageLabel="Previous Opens"
         eyebrow={banners.previousOpensEyebrow}
         title={banners.previousOpensTitle}
+        hideTitle={banners.titleHidden.previousOpens}
         description={banners.previousOpensDescription}
         breadcrumbs={[{ label: "Home", href: "/" }, { label: "Previous Opens" }]}
       />

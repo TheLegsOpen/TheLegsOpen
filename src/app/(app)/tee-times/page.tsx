@@ -82,6 +82,7 @@ export default async function TeeTimesPage() {
         imagePosition={banners.teeTimesPosition}
         eyebrow={banners.teeTimesEyebrow}
         title={banners.teeTimesTitle}
+        hideTitle={banners.titleHidden.teeTimes}
         description={banners.teeTimesDescription}
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />

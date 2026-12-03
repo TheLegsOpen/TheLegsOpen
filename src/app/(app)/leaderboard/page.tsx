@@ -86,6 +86,7 @@ export default async function LeaderboardPage() {
         imagePosition={banners.leaderboardPosition}
         eyebrow={banners.leaderboardEyebrow}
         title={banners.leaderboardTitle}
+        hideTitle={banners.titleHidden.leaderboard}
         description={banners.leaderboardDescription}
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />

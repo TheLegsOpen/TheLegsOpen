@@ -78,6 +78,7 @@ export default async function StatisticsPage() {
         imagePosition={banners.statisticsPosition}
         eyebrow={banners.statisticsEyebrow}
         title={banners.statisticsTitle}
+        hideTitle={banners.titleHidden.statistics}
         description={banners.statisticsDescription}
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />

@@ -98,6 +98,7 @@ export default async function StatDetailPage({ params, searchParams }: StatDetai
         imagePosition={banners.statisticsPosition}
         eyebrow={banners.statisticsEyebrow}
         title={banners.statisticsTitle}
+        hideTitle={banners.titleHidden.statistics}
         description={banners.statisticsDescription}
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />

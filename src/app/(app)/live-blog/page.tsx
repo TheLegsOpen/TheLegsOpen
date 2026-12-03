@@ -96,6 +96,7 @@ export default async function LiveBlogPage() {
         imagePosition={banners.liveBlogPosition}
         eyebrow={banners.liveBlogEyebrow}
         title={banners.liveBlogTitle}
+        hideTitle={banners.titleHidden.liveBlog}
         description={banners.liveBlogDescription}
         overlay={<ChampionshipWeekSwitcher onPhoto />}
       />

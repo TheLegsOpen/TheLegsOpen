@@ -36,6 +36,7 @@ export default async function VenuesPage() {
         imagePosition={banners.venuesPosition}
         eyebrow={banners.venuesEyebrow}
         title={banners.venuesTitle}
+        hideTitle={banners.titleHidden.venues}
         description={banners.venuesDescription}
       />
       <Container className="flex flex-col gap-16 py-16 sm:py-24">
