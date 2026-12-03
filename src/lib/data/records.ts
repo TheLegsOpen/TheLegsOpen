@@ -425,10 +425,23 @@ export async function getRecords(): Promise<RecordsData> {
   const backNines: ScoreEntry[] = [];
   const frontNineScores: ScoreEntry[] = [];
   const backNineScores: ScoreEntry[] = [];
+  // Every completed gross round, not only each year's Scratch winner: a 77 that finished second
+  // in a year someone shot 74 is still among the lowest gross rounds ever.
+  const grossScores: ScoreEntry[] = [];
+  const grossToPar: ScoreEntry[] = [];
   await Promise.all(
     played.map(async (c) => {
-      const [facts, nettCategories] = await Promise.all([computeAutoFacts(c), getNettScoringCategories(c.id)]);
+      const [facts, nettCategories, scratchBoard] = await Promise.all([
+        computeAutoFacts(c),
+        getNettScoringCategories(c.id),
+        getCompetitionLeaderboardForChampionshipId(c.id, "scratch"),
+      ]);
       if (facts) autoFactsByYear.set(c.year, facts);
+      for (const e of scratchBoard) {
+        if (e.noReturn || e.withdrawn || e.score === undefined || e.toPar === undefined) continue;
+        grossScores.push({ year: c.year, name: e.player.name, venueName: c.venueName, value: e.score });
+        grossToPar.push({ year: c.year, name: e.player.name, venueName: c.venueName, value: e.toPar });
+      }
       // Every player's nett nine, the same figures as the Statistics page's Best Front 9 and Best
       // Back 9 for that year -- a no-return's completed nine included.
       const pars = ninePars.get(c.year);
@@ -580,16 +593,8 @@ export async function getRecords(): Promise<RecordsData> {
     played.filter((c) => c.winningScore !== undefined).map((c) => ({ year: c.year, name: c.winnerName, venueName: c.venueName, value: c.winningScore! })),
   );
 
-  // The Scratch champion's gross round, which is the lowest gross score of that year.
-  const scratchRounds = (pick: (c: ChampionEntry) => number | undefined) =>
-    lowestWithEveryHolder(
-      championsScratch.flatMap((c) => {
-        const value = pick(c);
-        return value === undefined ? [] : [{ year: c.year, name: c.name, venueName: c.venueName, value }];
-      }),
-    );
-  const lowestScratchScore = scratchRounds((c) => c.score);
-  const lowestScratchToPar = scratchRounds((c) => c.scoreToPar);
+  const lowestScratchScore = lowestWithEveryHolder(grossScores);
+  const lowestScratchToPar = lowestWithEveryHolder(grossToPar);
 
   const comebacksAll: ComebackEntry[] = played
     .map((c) => {
