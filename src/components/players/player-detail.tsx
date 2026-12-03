@@ -300,8 +300,9 @@ export async function PlayerDetail({ slug }: { slug: string }) {
               behind the Champion Golfer years. It needs the transparent cut-out (/api/cutout) in
               front -- the black-backed portrait's screen blend let the jug show through the shirt,
               which is why it was left out before. Every golfer now stands in the same box, centred a
-              little right of the middle where the champions' stood, at a size between the champions'
-              old smaller one and everyone else's old larger one, so no profile looks out of scale. */}
+              little right of the middle where the champions' stood. The box runs past the band's foot,
+              so the photo is cut at the chest and the golfer fills about two-thirds of the width, as
+              theopen.com's does (measured off /players/rory-mcilroy at 360px). */}
           {jugInHero ? (
             // Brightened to theopen.com's bright silver. The filter goes on the img itself: on this
             // wrapper it would isolate the img's screen blend, and the jug's black would show.
@@ -309,7 +310,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
               <PlaceholderArt label="" imageUrl={theme.championTrophyGraphicUrl} tone="navy" blendBlack fill fit="contain-bottom" sizes="(min-width: 640px) 20vw, 25vw" />
             </div>
           ) : null}
-          <div className="pointer-events-none absolute bottom-0 left-[14%] right-[6%] top-[16%] sm:left-[24%] sm:right-[12%] sm:top-[12%]">
+          <div className="pointer-events-none absolute -bottom-[22%] left-0 -right-[12%] top-[10%] sm:-bottom-[18%] sm:left-[16%] sm:right-[4%] sm:top-[8%]">
             <PlaceholderArt
               label={`${player.name} portrait`}
               imageUrl={cutoutUrl(player.photoUrl)}
