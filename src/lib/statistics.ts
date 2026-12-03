@@ -26,6 +26,19 @@ export interface StatCategory {
 /** The `?year=` value that picks All-time on a statistic's full rankings page. */
 export const ALL_TIME = "all";
 
+/**
+ * A year is one round, so these rank it as another table already does: Birdie or Better % and Bogey
+ * Avoidance are Most Birdies or Better and Most Bogeys or Worse over 18 holes, Holes per Eagle is Most
+ * Eagles, and Most Birdies and the Longest Birdie Streak differ from Birdies or Better and the Under
+ * Par Streak only by an eagle. Hidden from a year's Statistics; the player cards and All-time, over
+ * many rounds, still use them.
+ */
+const YEAR_DUPLICATE = /^(birdie-or-better-percentage|bogey-avoidance|holes-per-eagle|most-birdies|longest-birdie-streak)-(nett|scratch)$/;
+
+export function withoutYearDuplicates(categories: StatCategory[]): StatCategory[] {
+  return categories.filter((c) => !YEAR_DUPLICATE.test(c.key));
+}
+
 /** All-time leads Nett and Scratch with the career scoring averages, as a player's Career cards do. */
 const ALL_TIME_LEAD = /^(scoring-average|front-9-scoring-average|back-9-scoring-average|early-scoring-average|late-scoring-average|rounds-under-par)-/;
 

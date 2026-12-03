@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { birdieStreakCategories, eaglesOnPar, longestStreak, perRoundRow } from "@/lib/data/scoring-statistics";
-import { orderAllTimeCategories, orderCategories, type StatCategory } from "@/lib/statistics";
+import { orderAllTimeCategories, orderCategories, withoutYearDuplicates, type StatCategory } from "@/lib/statistics";
 import type { Player } from "@/types/player";
 
 const player = (id: string) => ({ id, name: id }) as Player;
@@ -74,5 +74,30 @@ describe("orderAllTimeCategories", () => {
       "nett",
     );
     expect(ordered.map((c) => c.key)).toEqual(["rounds-under-par-nett", "scoring-average-nett", "strokes-gained-nett", "most-pars-nett"]);
+  });
+});
+
+describe("withoutYearDuplicates", () => {
+  it("drops the tables a single round ranks the same as another, keeping their twins", () => {
+    const table = (key: string): StatCategory => ({ key, title: key, columnLabel: "TOTAL", rows: [] });
+    const keys = [
+      "most-birdies-or-better-nett",
+      "birdie-or-better-percentage-nett",
+      "most-bogeys-or-worse-scratch",
+      "bogey-avoidance-scratch",
+      "most-eagles-or-better-nett",
+      "holes-per-eagle-nett",
+      "most-birdies-nett",
+      "longest-under-par-streak-nett",
+      "longest-birdie-streak-scratch",
+      "consecutive-par-3-birdies-nett",
+    ];
+    expect(withoutYearDuplicates(keys.map(table)).map((c) => c.key)).toEqual([
+      "most-birdies-or-better-nett",
+      "most-bogeys-or-worse-scratch",
+      "most-eagles-or-better-nett",
+      "longest-under-par-streak-nett",
+      "consecutive-par-3-birdies-nett",
+    ]);
   });
 });

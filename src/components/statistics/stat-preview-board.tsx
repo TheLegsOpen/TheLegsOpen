@@ -9,7 +9,7 @@ import { ToughestHolesBoard } from "@/components/statistics/toughest-holes-board
 import { PlayoffsBoard } from "@/components/statistics/playoffs-board";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
-import { ALL_TIME, orderAllTimeCategories, orderCategories, type StatCategory } from "@/lib/statistics";
+import { ALL_TIME, orderAllTimeCategories, orderCategories, withoutYearDuplicates, type StatCategory } from "@/lib/statistics";
 import { playerSlug } from "@/lib/utils";
 import type { HoleToughnessRow } from "@/lib/data/scoring-statistics";
 import type { PlayoffResult } from "@/lib/data/playoffs";
@@ -72,8 +72,9 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
   const router = useRouter();
   const [highlightId, setHighlightId] = useState<string>("");
   const [section, setSection] = useState<StatSection>("nett");
-  const allCategories =
+  const sectionCategories =
     section === "course" || section === "playoffs" ? [] : (props[SECTION_CATEGORIES[section]] as StatCategory[]);
+  const allCategories = allTime ? sectionCategories : withoutYearDuplicates(sectionCategories);
   // Every stat in the section is on the page, Nett and Scratch with their headline eight first.
   const order = allTime ? orderAllTimeCategories : orderCategories;
   const categories = section === "nett" || section === "scratch" ? order(allCategories, section) : allCategories;
