@@ -299,7 +299,9 @@ export async function PlayerDetail({ slug }: { slug: string }) {
               from the sides, and the jug whole beside him at the right edge, a quarter of the width,
               behind the Champion Golfer years. It needs the transparent cut-out (/api/cutout) in
               front -- the black-backed portrait's screen blend let the jug show through the shirt,
-              which is why it was left out before. Everyone else keeps the larger portrait. */}
+              which is why it was left out before. Every golfer now stands in the same box, centred a
+              little right of the middle where the champions' stood, at a size between the champions'
+              old smaller one and everyone else's old larger one, so no profile looks out of scale. */}
           {jugInHero ? (
             // Brightened to theopen.com's bright silver. The filter goes on the img itself: on this
             // wrapper it would isolate the img's screen blend, and the jug's black would show.
@@ -307,12 +309,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
               <PlaceholderArt label="" imageUrl={theme.championTrophyGraphicUrl} tone="navy" blendBlack fill fit="contain-bottom" sizes="(min-width: 640px) 20vw, 25vw" />
             </div>
           ) : null}
-          <div
-            className={cn(
-              "pointer-events-none absolute bottom-0",
-              jugInHero ? "left-[20%] right-[12%] top-[30%] sm:left-[30%] sm:right-[18%] sm:top-[22%]" : "left-[16%] right-[-16%] top-2 sm:left-[26%] sm:right-[-4%]",
-            )}
-          >
+          <div className="pointer-events-none absolute bottom-0 left-[14%] right-[6%] top-[16%] sm:left-[24%] sm:right-[12%] sm:top-[12%]">
             <PlaceholderArt
               label={`${player.name} portrait`}
               imageUrl={cutoutUrl(player.photoUrl)}
@@ -326,6 +323,12 @@ export async function PlayerDetail({ slug }: { slug: string }) {
           </div>
           {/* Keeps the stats and the champion block legible where they cross the portrait. */}
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(6,5,30,0.7)_0%,rgba(6,5,30,0.2)_30%,rgba(6,5,30,0)_45%)]" aria-hidden="true" />
+          {/* Shades the foot of the band behind the Champion Golfer years or Best Legs Open Finish,
+              which a white or pale shirt otherwise washes out. */}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[45%] bg-[linear-gradient(0deg,rgba(6,5,30,0.85)_0%,rgba(6,5,30,0.5)_45%,rgba(6,5,30,0)_100%)]"
+            aria-hidden="true"
+          />
           <Container className="relative h-full">
             <dl className="flex flex-col gap-3 pt-5 sm:gap-4 sm:pt-7">
               {mobileStats.map((stat) => (
