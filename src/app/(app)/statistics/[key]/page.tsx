@@ -22,6 +22,8 @@ import { getCompetitionLeaderboard, getCompetitionLeaderboardForChampionshipId }
 // See src/app/(app)/page.tsx for why this route is force-dynamic.
 export const dynamic = "force-dynamic";
 import { getChampionshipByYear } from "@/lib/data/championships";
+import { getAllTimeCategories } from "@/lib/data/all-time-statistics";
+import { ALL_TIME } from "@/lib/statistics";
 import type { Competition, CompetitionEntry } from "@/lib/data/scorecards";
 
 interface StatDetailPageProps {
@@ -37,6 +39,11 @@ async function resolveLeaderboard(competition: Competition, championshipId: stri
 export async function generateMetadata({ params, searchParams }: StatDetailPageProps): Promise<Metadata> {
   const { key } = await params;
   const { year } = await searchParams;
+  if (year === ALL_TIME) {
+    const all = await getAllTimeCategories();
+    const category = [...all.nett, ...all.scratch, ...all.streaks, ...all.driving, ...all.approach, ...all.putting].find((c) => c.key === key);
+    return { title: category ? `${category.title} | All-time Statistics` : "All-time Statistics", description: "Career rankings over every Legs Open." };
+  }
   const championship = year ? await getChampionshipByYear(Number(year)) : undefined;
   const [nettScoring, scratchScoring, streaks, driving, approach, putting] = await Promise.all([
     getNettScoringCategories(championship?.id),
@@ -56,6 +63,7 @@ export async function generateMetadata({ params, searchParams }: StatDetailPageP
 export default async function StatDetailPage({ params, searchParams }: StatDetailPageProps) {
   const { key } = await params;
   const { year } = await searchParams;
+  if (year === ALL_TIME) return <AllTimeDetail statKey={key} />;
   const championship = year ? await getChampionshipByYear(Number(year)) : undefined;
   const [
     nettScoring,
@@ -117,6 +125,48 @@ export default async function StatDetailPage({ params, searchParams }: StatDetai
             mainEntries={mainEntries}
             stablefordEntries={stablefordEntries}
             scratchEntries={scratchEntries}
+          />
+          <ChampionshipSidebar featuredArticle={articles[0]} clockConfig={clockConfig} tone="dark" />
+        </Container>
+      </div>
+    </>
+  );
+}
+
+/** One career table in full, from All-time Statistics: `?year=all`. */
+async function AllTimeDetail({ statKey }: { statKey: string }) {
+  const [all, articles, clockConfig, banners] = await Promise.all([getAllTimeCategories(), getArticles(), getSponsorClock(), getPageBanners()]);
+  const category = [...all.nett, ...all.scratch, ...all.streaks, ...all.driving, ...all.approach, ...all.putting].find((c) => c.key === statKey);
+  if (!category) notFound();
+
+  return (
+    <>
+      <PageHero
+        variant="photo"
+        size="slim"
+        imageLabel="Statistics"
+        imageUrl={banners.statisticsUrl}
+        imagePosition={banners.statisticsPosition}
+        eyebrow={banners.statisticsEyebrow}
+        title="All-time Statistics"
+        description="Career figures over every Legs Open since 2013."
+        overlay={<ChampionshipWeekSwitcher onPhoto />}
+      />
+
+      <div className="bg-primary text-surface-dark-foreground">
+        <Container className="grid grid-cols-1 gap-10 py-12 sm:py-16 lg:grid-cols-[1fr_320px] lg:items-start">
+          <StatExplorer
+            allTime
+            nettCategories={all.nett}
+            scratchCategories={all.scratch}
+            streakCategories={all.streaks}
+            drivingCategories={all.driving}
+            approachCategories={all.approach}
+            puttingCategories={all.putting}
+            initialKey={statKey}
+            mainEntries={[]}
+            stablefordEntries={[]}
+            scratchEntries={[]}
           />
           <ChampionshipSidebar featuredArticle={articles[0]} clockConfig={clockConfig} tone="dark" />
         </Container>

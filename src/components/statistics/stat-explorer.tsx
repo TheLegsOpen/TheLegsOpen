@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
 import { CountryFlag } from "@/components/shared/country-flag";
-import { cn, surnameFirst } from "@/lib/utils";
+import { cn, playerSlug, surnameFirst } from "@/lib/utils";
 import { scorePillClass, TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
@@ -25,11 +26,13 @@ interface StatExplorerProps {
   mainEntries: CompetitionEntry[];
   stablefordEntries: CompetitionEntry[];
   scratchEntries: CompetitionEntry[];
+  /** All-time career tables: a name goes to the player's profile, as there's no one year's card to pop up. */
+  allTime?: boolean;
 }
 
 function sectionForKey(key: string | undefined): StatSection {
   if (!key) return "nett";
-  if (key.startsWith("longest-")) return "streaks";
+  if (key.startsWith("longest-") || key.startsWith("consecutive-")) return "streaks";
   if (key === "fairways-hit" || key === "driving-strokes-gained") return "driving";
   if (key === "greens-in-regulation" || key === "approach-strokes-gained") return "approach";
   if (key === "putts" || key === "putting-strokes-gained") return "putting";
@@ -47,7 +50,9 @@ export function StatExplorer({
   mainEntries,
   stablefordEntries,
   scratchEntries,
+  allTime = false,
 }: StatExplorerProps) {
+  const router = useRouter();
   const categoriesBySection: Record<StatSection, StatCategory[]> = {
     nett: nettCategories,
     scratch: scratchCategories,
@@ -145,7 +150,11 @@ export function StatExplorer({
                 <span className="w-8 tabular-nums">
                   {row.unranked ? "—" : `${row.tied ? "T" : ""}${row.position}`}
                 </span>
-                <button type="button" onClick={() => setSelectedPlayerId(row.player.id)} className="font-medium hover:underline">
+                <button
+                  type="button"
+                  onClick={() => (allTime ? router.push(`/players/${playerSlug(row.player)}`) : setSelectedPlayerId(row.player.id))}
+                  className="font-medium hover:underline"
+                >
                   {surnameFirst(row.player.name)}
                 </button>
                 <CountryFlag code={row.player.countryCode} className="h-3 w-4" />

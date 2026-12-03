@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { birdieStreakCategories, eaglesOnPar, longestStreak, perRoundRow } from "@/lib/data/scoring-statistics";
-import { orderCategories, type StatCategory } from "@/lib/statistics";
+import { orderAllTimeCategories, orderCategories, type StatCategory } from "@/lib/statistics";
 import type { Player } from "@/types/player";
 
 const player = (id: string) => ({ id, name: id }) as Player;
@@ -63,5 +63,16 @@ describe("orderCategories", () => {
     const empty = (key: string): StatCategory => ({ key, title: key, columnLabel: "TOTAL", rows: [] });
     expect(orderCategories([empty("par-4-eagles-scratch"), empty("par-5-eagles-scratch")], "scratch")).toEqual([]);
     expect(orderCategories([empty("par-4-eagles-nett")], "nett")).toHaveLength(1);
+  });
+});
+
+describe("orderAllTimeCategories", () => {
+  it("leads with the career scoring averages, then the usual headline order", () => {
+    const table = (key: string): StatCategory => ({ key, title: key, columnLabel: "TOTAL", rows: [] });
+    const ordered = orderAllTimeCategories(
+      [table("most-pars-nett"), table("strokes-gained-nett"), table("rounds-under-par-nett"), table("scoring-average-nett")],
+      "nett",
+    );
+    expect(ordered.map((c) => c.key)).toEqual(["rounds-under-par-nett", "scoring-average-nett", "strokes-gained-nett", "most-pars-nett"]);
   });
 });

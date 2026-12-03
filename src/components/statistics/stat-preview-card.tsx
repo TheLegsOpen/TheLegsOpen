@@ -20,7 +20,7 @@ export function StatPreviewCard({
   category: StatCategory;
   onSelectPlayer: (playerId: string) => void;
   /** Pass when showing a specific past championship (e.g. Previous Opens) so "Full rankings" links to that year's detail page instead of whichever championship is currently active. */
-  championshipYear?: number;
+  championshipYear?: number | string;
   /** The player picked in the Player filter -- ringed, and added below the top rows if outside them. */
   highlightId?: string;
   /** My players, starred in the rows. */

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
 import { StatPreviewCard } from "@/components/statistics/stat-preview-card";
@@ -8,7 +10,8 @@ import { ToughestHolesBoard } from "@/components/statistics/toughest-holes-board
 import { PlayoffsBoard } from "@/components/statistics/playoffs-board";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
-import { orderCategories, type StatCategory } from "@/lib/statistics";
+import { ALL_TIME, orderAllTimeCategories, orderCategories, type StatCategory } from "@/lib/statistics";
+import { cn, playerSlug } from "@/lib/utils";
 import type { HoleToughnessRow } from "@/lib/data/scoring-statistics";
 import type { PlayoffResult } from "@/lib/data/playoffs";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
@@ -33,6 +36,32 @@ interface StatPreviewBoardProps {
   championshipYear?: number;
   /** A Player dropdown beside the category one, and My players starred. */
   playerFilter?: boolean;
+  /**
+   * Career tables over every championship instead of one year's. A name goes to the player's
+   * profile (there's no one card to pop up), and Full rankings to the All-time rankings page.
+   */
+  allTime?: boolean;
+  /** The This year / All-time switch above the boards, on the Statistics pages. */
+  viewToggle?: boolean;
+}
+
+/** This year's Statistics or All-time, as two linked pills. */
+function ViewToggle({ allTime }: { allTime: boolean }) {
+  const pill = (active: boolean) =>
+    cn(
+      "rounded-full border px-4 py-2 text-sm font-bold uppercase tracking-wide transition-colors",
+      active ? "border-accent bg-accent text-accent-foreground" : "border-surface-dark-foreground/30 text-surface-dark-foreground hover:border-accent hover:text-accent",
+    );
+  return (
+    <nav aria-label="Statistics period" className="mr-auto flex gap-2">
+      <Link href="/statistics" aria-current={allTime ? undefined : "page"} className={pill(!allTime)}>
+        This year
+      </Link>
+      <Link href="/statistics/all-time" aria-current={allTime ? "page" : undefined} className={pill(allTime)}>
+        All-time
+      </Link>
+    </nav>
+  );
 }
 
 const SECTION_CATEGORIES: Record<CategorySection, keyof StatPreviewBoardProps> = {
@@ -60,13 +89,24 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
     puttingCategories,
     championshipYear,
     playerFilter = false,
+    allTime = false,
+    viewToggle = false,
   } = props;
+  const router = useRouter();
   const [highlightId, setHighlightId] = useState<string>("");
   const [section, setSection] = useState<StatSection>("nett");
   const allCategories =
     section === "course" || section === "playoffs" ? [] : (props[SECTION_CATEGORIES[section]] as StatCategory[]);
   // Every stat in the section is on the page, Nett and Scratch with their headline eight first.
-  const categories = section === "nett" || section === "scratch" ? orderCategories(allCategories, section) : allCategories;
+  const order = allTime ? orderAllTimeCategories : orderCategories;
+  const categories = section === "nett" || section === "scratch" ? order(allCategories, section) : allCategories;
+
+  // All-time names open the player's profile, where his career cards are.
+  function selectPlayer(playerId: string) {
+    if (!allTime) return setSelectedPlayerId(playerId);
+    const player = allCategories.flatMap((c) => c.rows).find((row) => row.player.id === playerId)?.player;
+    if (player) router.push(`/players/${playerSlug(player)}`);
+  }
 
   const { favorites, toggleFavorite } = useFavorites();
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -78,6 +118,7 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap justify-end gap-3">
+        {viewToggle ? <ViewToggle allTime={allTime} /> : null}
         {playerFilter ? (
           <label className="relative inline-flex items-center gap-2 rounded-full border border-surface-dark-foreground/30 px-4 py-2 text-sm font-bold uppercase tracking-wide text-surface-dark-foreground transition-colors hover:border-accent">
             <span className="sr-only">Highlight a player</span>
@@ -126,9 +167,11 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
                 PLAYOFFS
               </option>
             )}
-            <option value="course" className="text-black">
-              COURSE SCORING
-            </option>
+            {allTime ? null : (
+              <option value="course" className="text-black">
+                COURSE SCORING
+              </option>
+            )}
           </select>
           <ChevronDown className="pointer-events-none absolute right-4 h-4 w-4" />
         </label>
@@ -150,8 +193,8 @@ export function StatPreviewBoard(props: StatPreviewBoardProps) {
             <StatPreviewCard
               key={category.key}
               category={category}
-              onSelectPlayer={setSelectedPlayerId}
-              championshipYear={championshipYear}
+              onSelectPlayer={selectPlayer}
+              championshipYear={allTime ? ALL_TIME : championshipYear}
               highlightId={playerFilter ? highlightId || undefined : undefined}
               favoriteIds={playerFilter ? favorites : []}
             />

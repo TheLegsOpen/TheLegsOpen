@@ -90,6 +90,7 @@ export default async function StatisticsPage() {
         <Container className="grid grid-cols-1 gap-x-5 gap-y-10 py-12 sm:py-16 xl:grid-cols-main-side xl:items-start">
           <StatPreviewBoard
             playerFilter
+            viewToggle
             nettCategories={nettScoring}
             scratchCategories={scratchScoring}
             streakCategories={streaks}

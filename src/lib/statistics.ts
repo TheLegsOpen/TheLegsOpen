@@ -23,6 +23,17 @@ export interface StatCategory {
   note?: string;
 }
 
+/** The `?year=` value that picks All-time on a statistic's full rankings page. */
+export const ALL_TIME = "all";
+
+/** All-time leads Nett and Scratch with the career scoring averages, as a player's Career cards do. */
+const ALL_TIME_LEAD = /^(scoring-average|front-9-scoring-average|back-9-scoring-average|early-scoring-average|late-scoring-average|rounds-under-par)-/;
+
+export function orderAllTimeCategories(categories: StatCategory[], mode: "nett" | "scratch"): StatCategory[] {
+  const ordered = orderCategories(categories, mode);
+  return [...ordered.filter((c) => ALL_TIME_LEAD.test(c.key)), ...ordered.filter((c) => !ALL_TIME_LEAD.test(c.key))];
+}
+
 /**
  * The headline scoring stats, which lead the Nett and Scratch tabs in this order; the rest of the
  * tab's stats follow in their own order.
