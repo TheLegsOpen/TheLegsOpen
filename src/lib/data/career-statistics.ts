@@ -5,7 +5,7 @@ import configPromise from "@/payload.config";
 import { getChampionshipHistory } from "@/lib/data/championships";
 import { cachedQueryTaggedBy, SCORECARD_HISTORY_TAGS, scorecardsTagFor, slimPlayer } from "@/lib/data-cache";
 import { getCompetitionLeaderboardForChampionshipId } from "@/lib/data/scorecards";
-import { isConcluded, formatToPar } from "@/lib/leaderboard";
+import { isConcluded } from "@/lib/leaderboard";
 import { mapPlayer } from "@/lib/data/players";
 import { allocateStrokes } from "@/lib/scoring";
 import {
@@ -25,6 +25,14 @@ import {
   type ScoringMode,
 } from "@/lib/data/scoring-statistics";
 import type { StatCategory, StatRow } from "@/lib/statistics";
+
+/**
+ * Holes needed to be ranked on a career rate (Birdie or Better %, Bogey Avoidance, Birdie to Bogey
+ * Ratio, Holes per Eagle, the par tables): three rounds' worth. Without it one round's 7/18 led
+ * Birdie or Better %, and a withdrawal after one hole led Bogey Avoidance on 0/1.
+ */
+const CAREER_HOLES_MINIMUM = 54;
+const CAREER_HOLES_NOTE = `Ranked from ${CAREER_HOLES_MINIMUM} holes, about three rounds; fewer follow, marked —.`;
 
 /** Completed rounds needed to be ranked on a per-round average (Birdie Average, Stroke Differential), as on the profile's career cards. */
 const CAREER_ROUNDS_MINIMUM = 3;
@@ -188,19 +196,19 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   const fieldAverages = fieldAverageByChampionship(scores, inputs.holeInfosByChampionship);
   const fieldRoundAverages = fieldRoundAverageByChampionship(scores);
 
-  const parBuckets: Record<3 | 4 | 5, StatRow[]> = { 3: [], 4: [], 5: [] };
+  const parBuckets: Record<3 | 4 | 5, { row: StatRow; chances: number }[]> = { 3: [], 4: [], 5: [] };
   const birdieOrBetterRows: StatRow[] = [];
   const parCountRows: StatRow[] = [];
   const bogeyOrWorseRows: StatRow[] = [];
   const strokesGainedRows: StatRow[] = [];
   const bounceBackRows: { row: StatRow; chances: number }[] = [];
   const reverseBounceBackRows: { row: StatRow; chances: number }[] = [];
-  const birdieToBogeyRows: StatRow[] = [];
-  const birdieOrBetterPercentRows: StatRow[] = [];
-  const bogeyAvoidanceRows: StatRow[] = [];
+  const birdieToBogeyRows: { row: StatRow; chances: number }[] = [];
+  const birdieOrBetterPercentRows: { row: StatRow; chances: number }[] = [];
+  const bogeyAvoidanceRows: { row: StatRow; chances: number }[] = [];
   const eagleRows: StatRow[] = [];
-  const holesPerEagleRows: StatRow[] = [];
-  const parBirdieRows: Record<3 | 4 | 5, StatRow[]> = { 3: [], 4: [], 5: [] };
+  const holesPerEagleRows: { row: StatRow; chances: number }[] = [];
+  const parBirdieRows: Record<3 | 4 | 5, { row: StatRow; chances: number }[]> = { 3: [], 4: [], 5: [] };
   const birdieRows: StatRow[] = [];
   const parEagleRows: Record<4 | 5, StatRow[]> = { 4: [], 5: [] };
   const birdieAverageRows: { row: StatRow; chances: number }[] = [];
@@ -295,7 +303,10 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
     ([3, 4, 5] as const).forEach((par) => {
       const { sum, count } = parTotals[par];
       if (count === 0) return;
-      parBuckets[par].push({ player, value: sum, display: formatToPar(sum) });
+      // An average per hole, not a career total: a total ranked the players with the fewest rounds
+      // highest, since every round adds over-par holes to it.
+      const perHole = Math.round((sum / count) * 100) / 100;
+      parBuckets[par].push({ row: { player, value: perHole, display: `${formatDecimalToPar(perHole)} (${count} holes)` }, chances: holesPlayed });
     });
 
     if (holesPlayed > 0) birdieRows.push({ player, value: birdieCount, display: String(birdieCount) });
@@ -321,29 +332,27 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       birdieOrBetterRows.push({ player, value: birdieOrBetterCount, display: String(birdieOrBetterCount) });
       parCountRows.push({ player, value: parCount, display: String(parCount) });
       bogeyOrWorseRows.push({ player, value: bogeyOrWorseCount, display: String(bogeyOrWorseCount) });
-      if (birdieOrBetterCount + bogeyOrWorseCount > 0) birdieToBogeyRows.push(birdieToBogeyRow(player, birdieOrBetterCount, bogeyOrWorseCount));
+      if (birdieOrBetterCount + bogeyOrWorseCount > 0) {
+        birdieToBogeyRows.push({ row: birdieToBogeyRow(player, birdieOrBetterCount, bogeyOrWorseCount), chances: holesPlayed });
+      }
       // Shares of the holes actually played, so a no-return's shorter card is measured fairly.
-      birdieOrBetterPercentRows.push(percentageRow(player, birdieOrBetterCount, holesPlayed));
-      bogeyAvoidanceRows.push(percentageRow(player, bogeyOrWorseCount, holesPlayed));
+      birdieOrBetterPercentRows.push({ row: percentageRow(player, birdieOrBetterCount, holesPlayed), chances: holesPlayed });
+      bogeyAvoidanceRows.push({ row: percentageRow(player, bogeyOrWorseCount, holesPlayed), chances: holesPlayed });
       // Only players who made one: a table of the whole field on nought would say nothing.
       if (eagleCount > 0) {
         eagleRows.push({ player, value: eagleCount, display: String(eagleCount) });
-        holesPerEagleRows.push(holesPerEagleRow(player, holesPlayed, eagleCount));
+        holesPerEagleRows.push({ row: holesPerEagleRow(player, holesPlayed, eagleCount), chances: holesPlayed });
       }
     }
     ([3, 4, 5] as const).forEach((par) => {
       const { birdies, played } = parBirdies[par];
-      if (played > 0) parBirdieRows[par].push(percentageRow(player, birdies, played));
+      if (played > 0) parBirdieRows[par].push({ row: percentageRow(player, birdies, played), chances: holesPlayed });
     });
     if (holesPlayed > 0 && strokesGainedYears > 0) {
       strokesGainedRows.push({ player, value: -strokesGainedTotal, display: formatDecimalToPar(strokesGainedTotal) });
     }
   }
 
-  ([3, 4, 5] as const).forEach((par) => {
-    parBuckets[par].sort((a, b) => a.value - b.value);
-    assignPositions(parBuckets[par]);
-  });
   birdieOrBetterRows.sort((a, b) => b.value - a.value);
   assignPositions(birdieOrBetterRows);
   parCountRows.sort((a, b) => b.value - a.value);
@@ -352,31 +361,23 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   assignPositions(bogeyOrWorseRows);
   strokesGainedRows.sort((a, b) => a.value - b.value);
   assignPositions(strokesGainedRows);
-  birdieToBogeyRows.sort((a, b) => b.value - a.value);
-  assignPositions(birdieToBogeyRows);
-  birdieOrBetterPercentRows.sort((a, b) => b.value - a.value);
-  assignPositions(birdieOrBetterPercentRows);
-  // PGA Tour's Bogey Avoidance: the share of holes at bogey or worse, so lower is better.
-  bogeyAvoidanceRows.sort((a, b) => a.value - b.value);
-  assignPositions(bogeyAvoidanceRows);
   eagleRows.sort((a, b) => b.value - a.value);
   assignPositions(eagleRows);
   for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows]) {
     rows.sort((a, b) => b.value - a.value);
     assignPositions(rows);
   }
-  holesPerEagleRows.sort((a, b) => a.value - b.value);
-  assignPositions(holesPerEagleRows);
-  ([3, 4, 5] as const).forEach((par) => {
-    parBirdieRows[par].sort((a, b) => b.value - a.value);
-    assignPositions(parBirdieRows[par]);
-  });
 
   const label = mode === "nett" ? "Nett" : "Scratch";
   return [
-    { key: `par-3-scoring-${mode}`, title: `Par 3 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[3], useParColoring: true },
-    { key: `par-4-scoring-${mode}`, title: `Par 4 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[4], useParColoring: true },
-    { key: `par-5-scoring-${mode}`, title: `Par 5 Scoring - ${label}`, columnLabel: "TOTAL", rows: parBuckets[5], useParColoring: true },
+    ...([3, 4, 5] as const).map((par) => ({
+      key: `par-${par}-scoring-${mode}`,
+      title: `Par ${par} Scoring - ${label}`,
+      columnLabel: "PER HOLE",
+      rows: rankRates(parBuckets[par], CAREER_HOLES_MINIMUM, "low"),
+      useParColoring: true,
+      note: `Average to par on each par ${par}. ${CAREER_HOLES_NOTE}`,
+    })),
     { key: `most-birdies-or-better-${mode}`, title: `Most Birdies or Better - ${label}`, columnLabel: "TOTAL", rows: birdieOrBetterRows },
     { key: `most-birdies-${mode}`, title: `Most Birdies - ${label}`, columnLabel: "TOTAL", rows: birdieRows, note: "Birdies only; an eagle isn't counted." },
     {
@@ -431,16 +432,43 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       note: bounceBackNote(CAREER_REVERSE_BOUNCE_BACK_MINIMUM),
       emptyMessage: `Nobody reached ${CAREER_REVERSE_BOUNCE_BACK_MINIMUM} chances.`,
     },
-    { key: `birdie-to-bogey-ratio-${mode}`, title: `Birdie to Bogey Ratio - ${label}`, columnLabel: "RATIO", rows: birdieToBogeyRows },
-    { key: `birdie-or-better-percentage-${mode}`, title: `Birdie or Better % - ${label}`, columnLabel: "RATE", rows: birdieOrBetterPercentRows },
-    { key: `bogey-avoidance-${mode}`, title: `Bogey Avoidance - ${label}`, columnLabel: "RATE", rows: bogeyAvoidanceRows },
+    {
+      key: `birdie-to-bogey-ratio-${mode}`,
+      title: `Birdie to Bogey Ratio - ${label}`,
+      columnLabel: "RATIO",
+      rows: rankRates(birdieToBogeyRows, CAREER_HOLES_MINIMUM, "high"),
+      note: CAREER_HOLES_NOTE,
+    },
+    {
+      key: `birdie-or-better-percentage-${mode}`,
+      title: `Birdie or Better % - ${label}`,
+      columnLabel: "RATE",
+      rows: rankRates(birdieOrBetterPercentRows, CAREER_HOLES_MINIMUM, "high"),
+      note: CAREER_HOLES_NOTE,
+    },
+    {
+      key: `bogey-avoidance-${mode}`,
+      title: `Bogey Avoidance - ${label}`,
+      columnLabel: "RATE",
+      // PGA Tour's Bogey Avoidance: the share of holes at bogey or worse, so lower is better.
+      rows: rankRates(bogeyAvoidanceRows, CAREER_HOLES_MINIMUM, "low"),
+      note: CAREER_HOLES_NOTE,
+    },
     { key: `most-eagles-or-better-${mode}`, title: `Most Eagles or Better - ${label}`, columnLabel: "TOTAL", rows: eagleRows, emptyMessage: "No eagles." },
-    { key: `holes-per-eagle-${mode}`, title: `Holes per Eagle - ${label}`, columnLabel: "HOLES", rows: holesPerEagleRows, emptyMessage: "No eagles." },
+    {
+      key: `holes-per-eagle-${mode}`,
+      title: `Holes per Eagle - ${label}`,
+      columnLabel: "HOLES",
+      rows: rankRates(holesPerEagleRows, CAREER_HOLES_MINIMUM, "low"),
+      note: CAREER_HOLES_NOTE,
+      emptyMessage: "No eagles.",
+    },
     ...([3, 4, 5] as const).map((par) => ({
       key: `par-${par}-birdie-or-better-${mode}`,
       title: `Par ${par} Birdie or Better - ${label}`,
       columnLabel: "RATE",
-      rows: parBirdieRows[par],
+      rows: rankRates(parBirdieRows[par], CAREER_HOLES_MINIMUM, "high"),
+      note: CAREER_HOLES_NOTE,
     })),
     ...([4, 5] as const).map((par) => ({
       key: `par-${par}-eagles-${mode}`,
