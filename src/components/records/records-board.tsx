@@ -7,7 +7,7 @@ import { formatToPar } from "@/lib/leaderboard";
 import { formatAverageToPar } from "@/lib/career-summary";
 import { ordinal } from "@/lib/utils";
 import { formatAge } from "@/lib/data/records";
-import type { RecordsData, ChampionEntry } from "@/lib/data/records";
+import type { RecordsData, ChampionEntry, ScoreEntry } from "@/lib/data/records";
 
 /** "Carnwath · 65 (-4)" for Main/Scratch, "Carnwath · 40 pts" for Stableford -- venue on its own when the score isn't known yet. */
 function championSub(c: ChampionEntry, mode: "toPar" | "points"): string {
@@ -66,6 +66,19 @@ function Category({ value, title, count, children }: { value: string; title: str
   );
 }
 
+/** A Scoring Records category: one row per holder, the score shown in strokes (`String`) or to par (`formatToPar`). */
+function scoreCategory(value: string, title: string, entries: ScoreEntry[], format: (value: number) => string) {
+  return (
+    <Category value={value} title={title} count={entries.length}>
+      {entries.length === 0 ? (
+        <Empty />
+      ) : (
+        entries.map((e) => <RecordRow key={`${e.year}-${e.name}`} left={e.name} sub={`${e.venueName} · ${e.year}`} right={format(e.value)} />)
+      )}
+    </Category>
+  );
+}
+
 export function RecordsBoard({ records }: { records: RecordsData }) {
   const {
     championsMain,
@@ -87,6 +100,12 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
     lowestRunnerUpTotal,
     lowestFrontNine,
     lowestBackNine,
+    lowestWinningScore,
+    lowestRunnerUpScore,
+    lowestFrontNineScore,
+    lowestBackNineScore,
+    lowestScratchScore,
+    lowestScratchToPar,
     oldestChampion,
     youngestChampion,
     oldestCompetitor,
@@ -175,42 +194,18 @@ export function RecordsBoard({ records }: { records: RecordsData }) {
         </Accordion>
       </Section>
 
-      <Section title="Scoring Records" description="Main competition only.">
+      <Section title="Scoring Records" description="Main competition (nett), except the two Scratch records (gross).">
         <Accordion type="multiple">
-          <Category value="lowest-to-par" title="Lowest winning total in relation to par" count={lowestWinningToPar.length}>
-            {lowestWinningToPar.length === 0 ? (
-              <Empty />
-            ) : (
-              lowestWinningToPar.map((e) => (
-                <RecordRow key={e.year} left={e.name} sub={`${e.venueName} · ${e.year}`} right={formatToPar(e.value)} />
-              ))
-            )}
-          </Category>
-          <Category value="lowest-runner-up" title="Lowest runner-up total in relation to par" count={lowestRunnerUpTotal.length}>
-            {lowestRunnerUpTotal.length === 0 ? (
-              <Empty />
-            ) : (
-              lowestRunnerUpTotal.map((e) => <RecordRow key={e.year} left={e.name} sub={`${e.venueName} · ${e.year}`} right={formatToPar(e.value)} />)
-            )}
-          </Category>
-          <Category value="lowest-front-9" title="Lowest front 9 score" count={lowestFrontNine.length}>
-            {lowestFrontNine.length === 0 ? (
-              <Empty />
-            ) : (
-              lowestFrontNine.map((e) => (
-                <RecordRow key={`${e.year}-${e.name}`} left={e.name} sub={`${e.venueName} · ${e.year}`} right={formatToPar(e.value)} />
-              ))
-            )}
-          </Category>
-          <Category value="lowest-back-9" title="Lowest back 9 score" count={lowestBackNine.length}>
-            {lowestBackNine.length === 0 ? (
-              <Empty />
-            ) : (
-              lowestBackNine.map((e) => (
-                <RecordRow key={`${e.year}-${e.name}`} left={e.name} sub={`${e.venueName} · ${e.year}`} right={formatToPar(e.value)} />
-              ))
-            )}
-          </Category>
+          {scoreCategory("lowest-winning-score", "Lowest winning score", lowestWinningScore, String)}
+          {scoreCategory("lowest-to-par", "Lowest winning total in relation to par", lowestWinningToPar, formatToPar)}
+          {scoreCategory("lowest-runner-up-score", "Lowest runner-up score", lowestRunnerUpScore, String)}
+          {scoreCategory("lowest-runner-up", "Lowest runner-up total in relation to par", lowestRunnerUpTotal, formatToPar)}
+          {scoreCategory("lowest-front-9-score", "Lowest front 9 score", lowestFrontNineScore, String)}
+          {scoreCategory("lowest-front-9", "Lowest front 9 total in relation to par", lowestFrontNine, formatToPar)}
+          {scoreCategory("lowest-back-9-score", "Lowest back 9 score", lowestBackNineScore, String)}
+          {scoreCategory("lowest-back-9", "Lowest back 9 total in relation to par", lowestBackNine, formatToPar)}
+          {scoreCategory("lowest-scratch-score", "Lowest Scratch score", lowestScratchScore, String)}
+          {scoreCategory("lowest-scratch-to-par", "Lowest Scratch total in relation to par", lowestScratchToPar, formatToPar)}
           <Category value="largest-margin" title="Largest margin of victory" count={largestMargin.length}>
             {largestMargin.length === 0 ? (
               <Empty />

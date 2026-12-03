@@ -178,6 +178,13 @@ export interface RecordsData {
   threeDecadeChampions: DecadeSpanEntry[];
   ledOutrightAfter9: YearVenueEntry[];
   lowestWinningToPar: ScoreEntry[];
+  /** The same records in strokes, alongside the to-par ones: nett for the Main, gross for the Scratch. */
+  lowestWinningScore: ScoreEntry[];
+  lowestRunnerUpScore: ScoreEntry[];
+  lowestFrontNineScore: ScoreEntry[];
+  lowestBackNineScore: ScoreEntry[];
+  lowestScratchScore: ScoreEntry[];
+  lowestScratchToPar: ScoreEntry[];
   greatestComebackAfter9: ComebackEntry[];
   largestLeadByAnyPlayer: LargestLeadEntry[];
   mostAppearances: AppearanceLeader[];
@@ -405,18 +412,33 @@ export async function getRecords(): Promise<RecordsData> {
     .sort((a, b) => a.rank - b.rank || a.venueName.localeCompare(b.venueName))
     .filter((c) => c.rank <= 5);
 
+  // Each year's par for the front and back nine, to turn a nine's score to par back into strokes.
+  const ninePars = new Map(
+    holesByYear.map((y) => {
+      const parOf = (from: number, to: number) => y.nett.filter((h) => h.holeNumber >= from && h.holeNumber <= to).reduce((sum, h) => sum + h.par, 0);
+      return [y.year, { front: parOf(1, 9), back: parOf(10, 18) }] as const;
+    }),
+  );
+
   const autoFactsByYear = new Map<number, AutoFacts>();
   const frontNines: ScoreEntry[] = [];
   const backNines: ScoreEntry[] = [];
+  const frontNineScores: ScoreEntry[] = [];
+  const backNineScores: ScoreEntry[] = [];
   await Promise.all(
     played.map(async (c) => {
       const [facts, nettCategories] = await Promise.all([computeAutoFacts(c), getNettScoringCategories(c.id)]);
       if (facts) autoFactsByYear.set(c.year, facts);
       // Every player's nett nine, the same figures as the Statistics page's Best Front 9 and Best
       // Back 9 for that year -- a no-return's completed nine included.
-      for (const [key, into] of [["best-front-9-nett", frontNines], ["best-back-9-nett", backNines]] as const) {
+      const pars = ninePars.get(c.year);
+      for (const [key, into, strokesInto, par] of [
+        ["best-front-9-nett", frontNines, frontNineScores, pars?.front],
+        ["best-back-9-nett", backNines, backNineScores, pars?.back],
+      ] as const) {
         for (const row of nettCategories.find((cat) => cat.key === key)?.rows ?? []) {
           into.push({ year: c.year, name: row.player.name, venueName: c.venueName, value: row.value });
+          if (par) strokesInto.push({ year: c.year, name: row.player.name, venueName: c.venueName, value: row.value + par });
         }
       }
     }),
@@ -553,6 +575,22 @@ export async function getRecords(): Promise<RecordsData> {
     .sort((a, b) => a.value - b.value);
   const lowestWinningToPar = topWithTies(lowestWinningToParAll, (e) => e.value);
 
+  // In strokes, beside the to-par record: the courses' pars differ, so the two can disagree.
+  const lowestWinningScore = lowestWithEveryHolder(
+    played.filter((c) => c.winningScore !== undefined).map((c) => ({ year: c.year, name: c.winnerName, venueName: c.venueName, value: c.winningScore! })),
+  );
+
+  // The Scratch champion's gross round, which is the lowest gross score of that year.
+  const scratchRounds = (pick: (c: ChampionEntry) => number | undefined) =>
+    lowestWithEveryHolder(
+      championsScratch.flatMap((c) => {
+        const value = pick(c);
+        return value === undefined ? [] : [{ year: c.year, name: c.name, venueName: c.venueName, value }];
+      }),
+    );
+  const lowestScratchScore = scratchRounds((c) => c.score);
+  const lowestScratchToPar = scratchRounds((c) => c.scoreToPar);
+
   const comebacksAll: ComebackEntry[] = played
     .map((c) => {
       const auto = autoFactsByYear.get(c.year);
@@ -602,8 +640,21 @@ export async function getRecords(): Promise<RecordsData> {
     .sort((a, b) => a.value - b.value);
   const lowestRunnerUpTotal = topWithTies(runnerUpTotalsAll, (e) => e.value);
 
+  // The runner-up's nett strokes: the round to par plus the course's par, else the stored score.
+  const lowestRunnerUpScore = lowestWithEveryHolder(
+    played.flatMap((c) => {
+      const auto = autoFactsByYear.get(c.year);
+      const name = auto?.runnerUpName ?? c.runnerUpName;
+      const par = c.winningScore !== undefined && c.scoreToPar !== undefined ? c.winningScore - c.scoreToPar : undefined;
+      const value = auto?.runnerUpToPar !== undefined && par !== undefined ? auto.runnerUpToPar + par : (auto?.runnerUpScore ?? c.runnerUpScore);
+      return name && value !== undefined ? [{ year: c.year, name, venueName: c.venueName, value }] : [];
+    }),
+  );
+
   const lowestFrontNine = lowestWithEveryHolder(frontNines);
   const lowestBackNine = lowestWithEveryHolder(backNines);
+  const lowestFrontNineScore = lowestWithEveryHolder(frontNineScores);
+  const lowestBackNineScore = lowestWithEveryHolder(backNineScores);
 
   const agesAtWin = played
     .map((c) => {
@@ -673,6 +724,12 @@ export async function getRecords(): Promise<RecordsData> {
     lowestRunnerUpTotal,
     lowestFrontNine,
     lowestBackNine,
+    lowestWinningScore,
+    lowestRunnerUpScore,
+    lowestFrontNineScore,
+    lowestBackNineScore,
+    lowestScratchScore,
+    lowestScratchToPar,
     oldestChampion,
     youngestChampion,
     oldestCompetitor,
