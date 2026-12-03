@@ -199,6 +199,19 @@ describe("rankCareerSummaries", () => {
     expect(ranks.get("c")?.nett).toBeUndefined();
   });
 
+  it("ranks the actual average too, from three rounds whether or not they have a field average", () => {
+    const ranks = rankCareerSummaries(
+      new Map([
+        ["a", { nett: { average: 70, rounds: 3, weighted: 75, weightedRounds: 3 } }],
+        ["b", { nett: { average: 80, rounds: 3, weighted: 72, weightedRounds: 3 } }],
+        ["c", { nett: { average: 60, rounds: 3, weighted: 60, weightedRounds: 2 } }],
+      ]),
+    );
+    expect(ranks.get("c")?.["nett.actual"]).toEqual({ position: 1, tied: false });
+    expect(ranks.get("a")?.["nett.actual"]).toEqual({ position: 2, tied: false });
+    expect(ranks.get("b")?.["nett.actual"]).toEqual({ position: 3, tied: false });
+  });
+
   it("ranks each average lowest first among players with at least three rounds, ties on the figure shown", () => {
     const ranks = rankCareerSummaries(
       new Map([

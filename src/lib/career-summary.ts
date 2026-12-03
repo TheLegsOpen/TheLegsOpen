@@ -244,12 +244,16 @@ export interface CareerRank {
 /**
  * Every figure a career summary shows that can be ranked, keyed as the Stats tab looks them up:
  * the averages on their weighted figure, lowest first, from `minimum` weighted rounds, as shown to
- * one place; rounds under par most first, among everyone with a completed round.
+ * one place, and on their actual figure as `<key>.actual` from `minimum` rounds; rounds under par
+ * most first, among everyone with a completed round.
  */
 function rankableFigures(summary: CareerSummary, minimum: number): { key: string; shown: number; order: "low" | "high" }[] {
   const figures: { key: string; shown: number; order: "low" | "high" }[] = [];
   const addAverage = (key: string, figure: StrokeAverage | undefined) => {
     if (figure?.weighted !== undefined && figure.weightedRounds >= minimum) figures.push({ key, shown: Math.round(figure.weighted * 10), order: "low" });
+    if (figure && figure.rounds >= minimum) {
+      figures.push({ key: `${key}.actual`, shown: Math.round(figure.average * 10), order: "low" });
+    }
   };
   addAverage("nett", summary.nett);
   addAverage("gross", summary.gross);

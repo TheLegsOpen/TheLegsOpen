@@ -31,38 +31,62 @@ interface StatsTabProps {
   careerRanks?: Record<string, CareerRank>;
 }
 
+function RankText({ rank }: { rank?: CareerRank }) {
+  return rank ? (
+    <span className="text-sm text-surface-dark-foreground/60">
+      {rank.tied ? "T" : ""}
+      {ordinal(rank.position)}
+    </span>
+  ) : null;
+}
+
 /**
  * One career figure: the value in a tile, its rank beside it, and what it is underneath. Same look
- * as the stat panel's tiles. A scoring average shows its weighted figure in a second, outlined
- * tile, and the rank is the weighted figure's.
+ * as the stat panel's tiles. A scoring average adds its weighted figure in an outlined tile on a
+ * second row, each row with its own rank.
  */
-function SummaryValue({ value, weighted, label, rank }: { value: string; weighted?: string; label: string; rank?: CareerRank }) {
+function SummaryValue({
+  value,
+  weighted,
+  label,
+  rank,
+  weightedRank,
+}: {
+  value: string;
+  weighted?: string;
+  label: string;
+  rank?: CareerRank;
+  weightedRank?: CareerRank;
+}) {
   return (
     <div className="flex flex-col items-start gap-1.5">
       <div className="flex items-center gap-2">
-        <span className={cn(TILE_CLASS, "min-w-[3rem]", NEUTRAL_TILE_CLASS)} title={weighted ? "Actual" : undefined}>
+        <span className={cn(TILE_CLASS, "min-w-[3.5rem]", NEUTRAL_TILE_CLASS)} title={weighted ? "Actual" : undefined}>
           {value}
         </span>
-        {weighted ? (
-          <span className={cn(TILE_CLASS, "min-w-[3rem] border border-t-[3px] border-[#FFD062] text-[#FFD062]")} title="Weighted">
+        <RankText rank={rank} />
+      </div>
+      {weighted ? (
+        <div className="flex items-center gap-2">
+          <span className={cn(TILE_CLASS, "min-w-[3.5rem] border border-t-[3px] border-[#FFD062] text-[#FFD062]")} title="Weighted">
             {weighted}
           </span>
-        ) : null}
-        {rank ? (
-          <span className="text-sm text-surface-dark-foreground/60">
-            {rank.tied ? "T" : ""}
-            {ordinal(rank.position)}
-          </span>
-        ) : null}
-      </div>
+          <RankText rank={weightedRank} />
+        </div>
+      ) : null}
       <p className="text-xs uppercase tracking-wide text-surface-dark-foreground/50">{label}</p>
     </div>
   );
 }
 
-/** A scoring average's tile: strokes, and weighted beside it. */
-function averageValue(figure: StrokeAverage) {
-  return { value: formatStrokeAverage(figure.average), weighted: figure.weighted === undefined ? undefined : formatStrokeAverage(figure.weighted) };
+/** A scoring average's tiles, actual over weighted, with the rank of each by its key in `ranks`. */
+function averageValue(figure: StrokeAverage, ranks: Record<string, CareerRank>, key: string) {
+  return {
+    value: formatStrokeAverage(figure.average),
+    rank: ranks[`${key}.actual`],
+    weighted: figure.weighted === undefined ? undefined : formatStrokeAverage(figure.weighted),
+    weightedRank: ranks[key],
+  };
 }
 
 /** Says which tile is which, under each scoring average card. */
@@ -85,7 +109,7 @@ function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ra
       const figure = nines?.[mode]?.[side];
       const label = `${side === "front" ? "Front" : "Back"} 9 ${mode === "nett" ? "nett" : "gross"}`;
       return figure
-        ? [{ key: `${mode}-${side}`, ...averageValue(figure), label: `${label}, ${nineCount(figure.rounds)}`, rank: ranks[`nines.${mode}.${side}`] }]
+        ? [{ key: `${mode}-${side}`, ...averageValue(figure, ranks, `nines.${mode}.${side}`), label: `${label}, ${nineCount(figure.rounds)}` }]
         : [];
     }),
   );
@@ -94,7 +118,7 @@ function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ra
       const figure = summary.teeTimes?.[mode]?.[half];
       const label = `${half === "early" ? "Early" : "Late"} ${mode}`;
       return figure
-        ? [{ key: `${mode}-${half}`, ...averageValue(figure), label: `${label}, ${rounds(figure.rounds)}`, rank: ranks[`teeTimes.${mode}.${half}`] }]
+        ? [{ key: `${mode}-${half}`, ...averageValue(figure, ranks, `teeTimes.${mode}.${half}`), label: `${label}, ${rounds(figure.rounds)}` }]
         : [];
     }),
   );
@@ -103,12 +127,12 @@ function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ra
       <div className="border border-surface-dark-foreground/15 bg-surface-dark-foreground/5 p-4">
         <p className="mb-3 font-display text-base font-bold">Scoring average</p>
         <div className="flex flex-wrap gap-6">
-          {summary.nett ? <SummaryValue {...averageValue(summary.nett)} label={`Nett, ${rounds(summary.nett.rounds)}`} rank={ranks.nett} /> : null}
-          {summary.gross ? <SummaryValue {...averageValue(summary.gross)} label={`Gross, ${rounds(summary.gross.rounds)}`} rank={ranks.gross} /> : null}
+          {summary.nett ? <SummaryValue {...averageValue(summary.nett, ranks, "nett")} label={`Nett, ${rounds(summary.nett.rounds)}`} /> : null}
+          {summary.gross ? <SummaryValue {...averageValue(summary.gross, ranks, "gross")} label={`Gross, ${rounds(summary.gross.rounds)}`} /> : null}
         </div>
         <p className="mt-3 text-xs text-surface-dark-foreground/50">
           <TileKey /> Completed rounds only, in strokes. Weighted is the PGA Tour&apos;s method: each round adjusted by par less that
-          year&apos;s field average, so a hard year counts for more than an easy one. Ranked on weighted, from {CAREER_RANK_MINIMUM} rounds.
+          year&apos;s field average, so a hard year counts for more than an easy one. Each ranked from {CAREER_RANK_MINIMUM} rounds.
         </p>
       </div>
       {nineTiles.length > 0 ? (
@@ -116,12 +140,19 @@ function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ra
           <p className="mb-3 font-display text-base font-bold">Scoring average by nine</p>
           <div className="flex flex-wrap gap-6">
             {nineTiles.map((tile) => (
-              <SummaryValue key={tile.key} value={tile.value} weighted={tile.weighted} label={tile.label} rank={tile.rank} />
+              <SummaryValue
+                key={tile.key}
+                value={tile.value}
+                weighted={tile.weighted}
+                label={tile.label}
+                rank={tile.rank}
+                weightedRank={tile.weightedRank}
+              />
             ))}
           </div>
           <p className="mt-3 text-xs text-surface-dark-foreground/50">
             <TileKey /> Every complete nine, in strokes, a no-return&apos;s finished nine included; weighted against the field&apos;s
-            average for that nine. Ranked on weighted, from {CAREER_RANK_MINIMUM} nines.
+            average for that nine. Each ranked from {CAREER_RANK_MINIMUM} nines.
           </p>
         </div>
       ) : null}
@@ -130,12 +161,19 @@ function CareerSummaryCard({ summary, ranks = {} }: { summary: CareerSummary; ra
           <p className="mb-3 font-display text-base font-bold">Scoring average by tee time</p>
           <div className="flex flex-wrap gap-6">
             {teeTimeTiles.map((tile) => (
-              <SummaryValue key={tile.key} value={tile.value} weighted={tile.weighted} label={tile.label} rank={tile.rank} />
+              <SummaryValue
+                key={tile.key}
+                value={tile.value}
+                weighted={tile.weighted}
+                label={tile.label}
+                rank={tile.rank}
+                weightedRank={tile.weightedRank}
+              />
             ))}
           </div>
           <p className="mt-3 text-xs text-surface-dark-foreground/50">
             <TileKey /> Completed rounds, in strokes. Early is the first half of that year&apos;s groups off, late the second; the middle
-            group of an odd number is in neither. Ranked on weighted, from {CAREER_RANK_MINIMUM} rounds.
+            group of an odd number is in neither. Each ranked from {CAREER_RANK_MINIMUM} rounds.
           </p>
         </div>
       ) : null}
