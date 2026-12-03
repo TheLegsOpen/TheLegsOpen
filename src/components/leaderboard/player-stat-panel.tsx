@@ -86,6 +86,9 @@ function ScoringCards({
   const row = (key: string) => findRow(categories, `${key}-${mode}`, playerId);
   const has = (key: string) => categories.some((c) => c.key === `${key}-${mode}`);
   const birdies = row("most-birdies-or-better");
+  // A year is one round, where some tiles only repeat another (see withoutYearDuplicates in
+  // statistics.ts): those show on the career cards alone. Only a year has the best nines.
+  const oneYear = has("best-front-9");
   // Tables that list only players who made one: anyone else who played is on nought.
   const eagles = orZero(row("most-eagles-or-better"), birdies);
   const par4Eagles = orZero(row("par-4-eagles"), birdies);
@@ -104,7 +107,7 @@ function ScoringCards({
         <StatValue row={row("par-5-scoring")} useParColoring label="Par 5s" />
       </StatCard>
       {/* A year only: a career's nines are averaged on the Career cards above instead. */}
-      {has("best-front-9") ? (
+      {oneYear ? (
         <StatCard title="Nines">
           <StatValue row={row("best-front-9")} useParColoring label="Front 9" />
           <StatValue row={row("best-back-9")} useParColoring label="Back 9" />
@@ -112,7 +115,7 @@ function ScoringCards({
       ) : null}
       <StatCard title="Hole scores">
         <StatValue row={birdies} label="Birdies or Better" />
-        <StatValue row={row("most-birdies")} label="Birdies" />
+        {oneYear ? null : <StatValue row={row("most-birdies")} label="Birdies" />}
         <StatValue row={row("most-pars")} label="Pars" />
         <StatValue row={row("most-bogeys-or-worse")} label="Bogeys or Worse" />
       </StatCard>
@@ -120,7 +123,7 @@ function ScoringCards({
         <StatValue row={eagles} label="Eagles or Better" />
         <StatValue row={par4Eagles} label="Par 4s" />
         <StatValue row={par5Eagles} label="Par 5s" />
-        <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />
+        {oneYear ? null : <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />}
       </StatCard>
       {has("birdie-average") ? (
         <StatCard title="Per round">
@@ -133,8 +136,12 @@ function ScoringCards({
       {/* Shares of the holes played, so a no-return's shorter card compares fairly. Bounce Back is
           missing for a player who never went over par on a hole with another after it. */}
       <StatCard title="Hole rates">
-        <StatValue row={row("birdie-or-better-percentage")} label="Birdie or Better" />
-        <StatValue row={row("bogey-avoidance")} label="Bogey or Worse" />
+        {oneYear ? null : (
+          <>
+            <StatValue row={row("birdie-or-better-percentage")} label="Birdie or Better" />
+            <StatValue row={row("bogey-avoidance")} label="Bogey or Worse" />
+          </>
+        )}
         <StatValue row={row("birdie-to-bogey-ratio")} label="Birdie to Bogey" />
         <StatValue row={row("bounce-back")} label="Bounce Back" />
         <StatValue row={row("reverse-bounce-back")} label="Reverse Bounce Back" />
@@ -151,7 +158,7 @@ function ScoringCards({
   );
 }
 
-function StreakCards({ categories, playerId }: { categories: StatCategory[]; playerId: string }) {
+function StreakCards({ categories, playerId, oneYear }: { categories: StatCategory[]; playerId: string; oneYear: boolean }) {
   const [mode, setMode] = useState<ScoringMode>("nett");
   const row = (key: string) => findRow(categories, key, playerId);
   const label = mode === "nett" ? "Nett" : "Scratch";
@@ -181,7 +188,7 @@ function StreakCards({ categories, playerId }: { categories: StatCategory[]; pla
       <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
         <StatCard title={`Longest streaks - ${label}`}>
           <StatValue row={run(`longest-under-par-streak-${mode}`)} label="Under Par" />
-          <StatValue row={run(`longest-birdie-streak-${mode}`)} label="Birdies" />
+          {oneYear ? null : <StatValue row={run(`longest-birdie-streak-${mode}`)} label="Birdies" />}
           <StatValue row={parOrBetter} label="Par or Better" />
           <StatValue row={row(`longest-par-streak-${mode}`)} label="Par" />
           <StatValue row={row(`longest-bogey-or-worse-streak-${mode}`)} label="Bogey or Worse" />
@@ -302,7 +309,7 @@ export function PlayerStatPanel({
       ) : tab === "scratch" ? (
         <ScoringCards categories={scratchCategories} mode="scratch" playerId={playerId} thru={scratchThru} />
       ) : tab === "streaks" ? (
-        <StreakCards categories={streakCategories} playerId={playerId} />
+        <StreakCards categories={streakCategories} playerId={playerId} oneYear={nettCategories.some((c) => c.key === "best-front-9-nett")} />
       ) : tab === "driving" ? (
         <DrivingCards categories={drivingCategories} playerId={playerId} />
       ) : tab === "approach" ? (
