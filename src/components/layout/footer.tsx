@@ -21,19 +21,21 @@ function LogoWall({ entries }: { entries: SponsorEntry[] }) {
         }
 
         // next/image rather than a plain <img>: these are editor-uploaded logos at whatever size they
-        // happened to be exported, and the box is only 100x55. The patron wall was shipping 2.19MB of
+        // happened to be exported, and the box is only 160x55. The patron wall was shipping 2.19MB of
         // PNG on *every* page of the site (one logo alone is 2,222,584 bytes at 3200px wide) to fill
         // 100 CSS pixels. Fixed width/height means no `sizes` is needed -- Next builds a two-entry
-        // srcset from `imageSizes`, w=128 for 1x and w=256 for 2x, which is ample on either axis once
+        // srcset from `imageSizes`, w=256 for 1x and w=384 for 2x, which is ample on either axis once
         // object-contain has letterboxed the logo into the box. object-contain also means the declared
-        // 100x55 aspect never distorts a logo that is squarer or taller than its box.
+        // 160x55 aspect never distorts a logo that is squarer or taller than its box. 160 wide, not
+        // 100, so a wide wordmark logo isn't squeezed to ~20px tall; squarer logos are held by the
+        // 55px height and look the same either way.
         const logo = (
           <Image
             src={entry.logoUrl}
             alt={entry.name}
-            width={100}
+            width={160}
             height={55}
-            className="h-[55px] w-[100px] object-contain"
+            className="h-[55px] w-[160px] object-contain"
           />
         );
 
