@@ -85,7 +85,8 @@ function StatValue({
   shape?: keyof typeof SHAPE_CLASS;
   label: string;
 }) {
-  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape ? SHAPE_CLASS[shape] : LIGHT_CHIP_CLASS;
+  // A 0 stays in the plain box: a nought in the red circle would read as a birdie made.
+  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape && row.value > 0 ? SHAPE_CLASS[shape] : LIGHT_CHIP_CLASS;
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-bold">{label}</p>
