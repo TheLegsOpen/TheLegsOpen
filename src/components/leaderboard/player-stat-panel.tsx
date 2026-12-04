@@ -136,7 +136,8 @@ function ScoringCards({
   // Tables that list only players who made one: anyone else who played is on nought.
   const zero = (key: string, presentKey: string) => orZero(categories, `${key}-${mode}`, `${presentKey}-${mode}`, playerId);
   const eagles = zero("most-eagles-or-better", "most-birdies-or-better");
-  const holesInOne = zero("holes-in-one", "most-birdies-or-better");
+  // Nett, a par 3's eagle is a nett 1; scratch, the same square is a real hole in one: gross 1, any hole.
+  const firstEagle = mode === "nett" ? zero("par-3-eagles", "most-birdies-or-better") : zero("holes-in-one", "most-birdies-or-better");
   const par4Eagles = zero("par-4-eagles", "most-birdies-or-better");
   const par5Eagles = zero("par-5-eagles", "most-birdies-or-better");
   // Career only: one championship is one round, so a per-round average there would only repeat the counts.
@@ -167,7 +168,7 @@ function ScoringCards({
         <StatValue row={row("most-double-bogeys-or-worse")} shape="doubleBogey" label="Double Bogeys or Worse" />
       </StatCard>
       <StatCard title="Eagles">
-        <StatValue row={holesInOne} label="Hole in One" />
+        <StatValue row={firstEagle} label={mode === "nett" ? "Par 3s" : "Hole in One"} />
         <StatValue row={par4Eagles} label="Par 4s" />
         <StatValue row={par5Eagles} label="Par 5s" />
       </StatCard>

@@ -265,6 +265,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
   const bogeyRows: StatRow[] = [];
   const doubleBogeyOrWorseRows: StatRow[] = [];
   const holeInOneRows: StatRow[] = [];
+  const par3EagleRows: StatRow[] = [];
   const strokesGainedRows: StatRow[] = [];
   const frontNineRows: StatRow[] = [];
   const backNineRows: StatRow[] = [];
@@ -387,6 +388,9 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       const eagles = eaglesOnPar(scoreByHole, holeInfos, par);
       if (eagles > 0) parEagleRows[par].push({ player, value: eagles, display: String(eagles) });
     });
+    // A nett 1 (or better) on a par 3. Gross, that is a hole in one, which has its own table.
+    const par3Eagles = eaglesOnPar(scoreByHole, holeInfos, 3);
+    if (par3Eagles > 0) par3EagleRows.push({ player, value: par3Eagles, display: String(par3Eagles) });
     // Strokes gained is a total over the holes played, so the same rule: a lost hole leaves it short.
     if (holesPlayed > 0 && !lostHoles.some(Boolean)) {
       // Stored negated so ascending sort (matching every other category here) still ranks best-first,
@@ -402,7 +406,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
 
   birdieOrBetterRows.sort((a, b) => b.value - a.value);
   assignPositions(birdieOrBetterRows);
-  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], bogeyRows, doubleBogeyOrWorseRows, holeInOneRows]) {
+  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], bogeyRows, doubleBogeyOrWorseRows, holeInOneRows, par3EagleRows]) {
     rows.sort((a, b) => b.value - a.value);
     assignPositions(rows);
   }
@@ -444,6 +448,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       rows: doubleBogeyOrWorseRows,
     },
     { key: `holes-in-one-${mode}`, title: `Holes in One - ${label}`, columnLabel: "TOTAL", rows: holeInOneRows, emptyMessage: "No holes in one." },
+    { key: `par-3-eagles-${mode}`, title: `Par 3 Eagles - ${label}`, columnLabel: "TOTAL", rows: par3EagleRows, emptyMessage: "No eagles." },
     {
       key: `bounce-back-${mode}`,
       title: `Bounce Back - ${label}`,

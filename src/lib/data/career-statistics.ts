@@ -206,6 +206,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   const bogeyRows: StatRow[] = [];
   const doubleBogeyOrWorseRows: StatRow[] = [];
   const holeInOneRows: StatRow[] = [];
+  const par3EagleRows: StatRow[] = [];
   const strokesGainedRows: StatRow[] = [];
   const bounceBackRows: { row: StatRow; chances: number }[] = [];
   const reverseBounceBackRows: { row: StatRow; chances: number }[] = [];
@@ -254,7 +255,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
     let strokesGainedTotal = 0;
     let holesPlayed = 0;
     let strokesGainedYears = 0;
-    const parEagles: Record<4 | 5, number> = { 4: 0, 5: 0 };
+    const parEagles: Record<3 | 4 | 5, number> = { 3: 0, 4: 0, 5: 0 };
     // Per completed round: the averages are only fair over whole cards, as the Main and Scratch are.
     const completed = { rounds: 0, birdies: 0, bogeys: 0, inSixties: 0, differential: 0, differentialRounds: 0 };
 
@@ -262,6 +263,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       const holeInfos = inputs.holeInfosByChampionship.get(entry.championshipId) ?? [];
       const fieldAverage = fieldAverages.get(entry.championshipId) ?? [];
       holesInOne += entry.holesInOne;
+      parEagles[3] += eaglesOnPar(entry.scoreByHole, holeInfos, 3);
       parEagles[4] += eaglesOnPar(entry.scoreByHole, holeInfos, 4);
       parEagles[5] += eaglesOnPar(entry.scoreByHole, holeInfos, 5);
       const round = completedRound(entry);
@@ -325,6 +327,8 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
     for (const par of [4, 5] as const) {
       if (parEagles[par] > 0) parEagleRows[par].push({ player, value: parEagles[par], display: String(parEagles[par]) });
     }
+    // A nett 1 (or better) on a par 3. Gross, that is a hole in one, which has its own table.
+    if (parEagles[3] > 0) par3EagleRows.push({ player, value: parEagles[3], display: String(parEagles[3]) });
     if (completed.rounds > 0) {
       birdieAverageRows.push({ row: perRoundRow(player, completed.birdies, completed.rounds), chances: completed.rounds });
       bogeyAverageRows.push({ row: perRoundRow(player, completed.bogeys, completed.rounds), chances: completed.rounds });
@@ -379,7 +383,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   assignPositions(strokesGainedRows);
   eagleRows.sort((a, b) => b.value - a.value);
   assignPositions(eagleRows);
-  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows, bogeyRows, doubleBogeyOrWorseRows, holeInOneRows]) {
+  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows, bogeyRows, doubleBogeyOrWorseRows, holeInOneRows, par3EagleRows]) {
     rows.sort((a, b) => b.value - a.value);
     assignPositions(rows);
   }
@@ -446,6 +450,7 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
       rows: doubleBogeyOrWorseRows,
     },
     { key: `holes-in-one-${mode}`, title: `Holes in One - ${label}`, columnLabel: "TOTAL", rows: holeInOneRows, emptyMessage: "No holes in one." },
+    { key: `par-3-eagles-${mode}`, title: `Par 3 Eagles - ${label}`, columnLabel: "TOTAL", rows: par3EagleRows, emptyMessage: "No eagles." },
     {
       key: `bounce-back-${mode}`,
       title: `Bounce Back - ${label}`,

@@ -42,9 +42,10 @@ export function withoutYearDuplicates(categories: StatCategory[]): StatCategory[
 /**
  * Figures made for a player's Hole scores and Eagles cards only (December 2026), kept off the
  * Statistics pages, which weren't asked to change: Bogeys and Double Bogeys or Worse sit beside the
- * existing Bogeys or Worse there, and a hole in one is rare enough that the table is mostly empty.
+ * existing Bogeys or Worse there, and holes in one and par-3 eagles are rare enough that the tables
+ * are mostly empty.
  */
-const PANEL_ONLY = /^(most-bogeys|most-double-bogeys-or-worse|holes-in-one)-(nett|scratch)$/;
+const PANEL_ONLY = /^(most-bogeys|most-double-bogeys-or-worse|holes-in-one|par-3-eagles)-(nett|scratch)$/;
 
 export function withoutPanelOnly(categories: StatCategory[]): StatCategory[] {
   return categories.filter((c) => !PANEL_ONLY.test(c.key));
