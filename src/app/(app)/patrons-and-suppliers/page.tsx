@@ -30,8 +30,9 @@ function BrandWall({ entries }: { entries: SponsorEntry[] }) {
         ) : (
           <span className="font-display text-lg font-bold">{entry.name}</span>
         );
+        // Navy, as the footer: the logos are uploaded for its background, and white ones vanish on white.
         const tileClassName =
-          "flex h-24 items-center justify-center border border-border px-4 text-center transition-colors hover:border-primary/30 hover:bg-secondary";
+          "flex h-24 items-center justify-center bg-primary px-4 text-center text-primary-foreground transition-colors hover:bg-primary/90";
 
         return entry.websiteUrl ? (
           <a key={entry.name} href={entry.websiteUrl} target="_blank" rel="noopener noreferrer" className={tileClassName}>
