@@ -29,11 +29,12 @@ export const CHIP_CLASS = "inline-flex min-w-[3.25rem] items-center justify-cent
 export const FIGURE_CHIP_CLASS = "bg-[#FFD062] text-black";
 
 /**
- * Hole-score counts in the scorecard's own colours: birdies and eagles in its red circle, pars its
+ * Hole-score counts in the scorecard's own square colours: eagles its plum, birdies its red, pars its
  * grey, bogeys its navy (with a light edge, as navy on the navy card would otherwise disappear).
  */
 const SHAPE_CLASS = {
-  birdie: "size-9 min-w-0 rounded-full bg-[#CB333B] px-0 text-white",
+  eagle: "size-9 min-w-0 bg-[#910149] px-0 text-white",
+  birdie: "size-9 min-w-0 bg-[#CB333B] px-0 text-white",
   par: "size-9 min-w-0 bg-[#B0B0B0] px-0 text-black",
   bogey: "size-9 min-w-0 border border-white/40 bg-[#08325A] px-0 text-white",
 } as const;
@@ -89,7 +90,7 @@ function StatValue({
   shape?: keyof typeof SHAPE_CLASS;
   label: string;
 }) {
-  // A 0 stays in the plain box: a nought in the red circle would read as a birdie made.
+  // A 0 stays in the plain box: a nought in the birdie red would read as a birdie made.
   const colour = row && useParColoring ? scorePillClass(row.value) : row && shape && row.value > 0 ? SHAPE_CLASS[shape] : FIGURE_CHIP_CLASS;
   return (
     <div className="flex flex-col items-start gap-2">
@@ -163,9 +164,9 @@ function ScoringCards({
         <StatValue row={row("most-bogeys-or-worse")} shape="bogey" label="Bogeys or Worse" />
       </StatCard>
       <StatCard title="Eagles">
-        <StatValue row={eagles} shape="birdie" label="Eagles or Better" />
-        <StatValue row={par4Eagles} label="Par 4s" />
-        <StatValue row={par5Eagles} label="Par 5s" />
+        <StatValue row={eagles} shape="eagle" label="Eagles or Better" />
+        <StatValue row={par4Eagles} shape="eagle" label="Par 4s" />
+        <StatValue row={par5Eagles} shape="eagle" label="Par 5s" />
         {oneYear ? null : <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />}
       </StatCard>
       {has("birdie-average") ? (
