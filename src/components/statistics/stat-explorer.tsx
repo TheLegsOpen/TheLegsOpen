@@ -9,7 +9,7 @@ import { cn, playerSlug, surnameFirst } from "@/lib/utils";
 import { scorePillClass, TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
 import { PlayerPopup } from "@/components/leaderboard/player-popup";
 import { useFavorites } from "@/hooks/use-favorites";
-import { withoutYearDuplicates, type StatCategory } from "@/lib/statistics";
+import { withoutPanelOnly, withoutYearDuplicates, type StatCategory } from "@/lib/statistics";
 import type { CompetitionEntry } from "@/lib/data/scorecards";
 
 type StatSection = "nett" | "scratch" | "streaks" | "driving" | "approach" | "putting";
@@ -63,7 +63,7 @@ export function StatExplorer({
   };
 
   const [section, setSection] = useState<StatSection>(sectionForKey(initialKey));
-  const categories = allTime ? categoriesBySection[section] : withoutYearDuplicates(categoriesBySection[section]);
+  const categories = withoutPanelOnly(allTime ? categoriesBySection[section] : withoutYearDuplicates(categoriesBySection[section]));
   const [selectedKey, setSelectedKey] = useState(initialKey ?? categories[0]?.key);
   const selected = categories.find((c) => c.key === selectedKey) ?? categories[0];
 

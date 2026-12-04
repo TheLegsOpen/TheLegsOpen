@@ -39,6 +39,17 @@ export function withoutYearDuplicates(categories: StatCategory[]): StatCategory[
   return categories.filter((c) => !YEAR_DUPLICATE.test(c.key));
 }
 
+/**
+ * Figures made for a player's Hole scores and Eagles cards only (December 2026), kept off the
+ * Statistics pages, which weren't asked to change: Bogeys and Double Bogeys or Worse sit beside the
+ * existing Bogeys or Worse there, and a hole in one is rare enough that the table is mostly empty.
+ */
+const PANEL_ONLY = /^(most-bogeys|most-double-bogeys-or-worse|holes-in-one)-(nett|scratch)$/;
+
+export function withoutPanelOnly(categories: StatCategory[]): StatCategory[] {
+  return categories.filter((c) => !PANEL_ONLY.test(c.key));
+}
+
 /** All-time leads Nett and Scratch with the career scoring averages, as a player's Career cards do. */
 const ALL_TIME_LEAD = /^(scoring-average|front-9-scoring-average|back-9-scoring-average|early-scoring-average|late-scoring-average|rounds-under-par)-/;
 

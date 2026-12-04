@@ -42,6 +42,8 @@ interface PlayerHoleScores {
    * after withdrawing. Different from a hole simply not reached yet in a live round.
    */
   lostHoles: boolean[];
+  /** Holes played in one stroke: gross, whatever the mode, as an ace is the shot itself. */
+  holesInOne: number;
 }
 
 /** Strokes Gained is the only stat here with genuine fractional values (field averages are rarely whole numbers). */
@@ -233,7 +235,8 @@ const getPlayerScoresByMode = cache(async function getPlayerScoresByMode(
       return strokes == null ? undefined : strokes - strokesReceived[i];
     });
     const lostHoles = holeInfos.map((_, i) => doc.holes?.[i]?.strokes == null && (Boolean(doc.holes?.[i]?.noReturn) || Boolean(doc.withdrawn)));
-    return { player, scoreByHole, lostHoles };
+    const holesInOne = holeInfos.filter((_, i) => doc.holes?.[i]?.strokes === 1).length;
+    return { player, scoreByHole, lostHoles, holesInOne };
   });
 
   return { holeInfos, playerScores };
@@ -259,6 +262,9 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
   const birdieOrBetterRows: StatRow[] = [];
   const parCountRows: StatRow[] = [];
   const bogeyOrWorseRows: StatRow[] = [];
+  const bogeyRows: StatRow[] = [];
+  const doubleBogeyOrWorseRows: StatRow[] = [];
+  const holeInOneRows: StatRow[] = [];
   const strokesGainedRows: StatRow[] = [];
   const frontNineRows: StatRow[] = [];
   const backNineRows: StatRow[] = [];
@@ -273,7 +279,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
   const birdieRows: StatRow[] = [];
   const parEagleRows: Record<4 | 5, StatRow[]> = { 4: [], 5: [] };
 
-  for (const { player, scoreByHole, lostHoles } of playerScores) {
+  for (const { player, scoreByHole, lostHoles, holesInOne } of playerScores) {
     // The rate tables rank completed cards only, as the Main and the Scratch do. A card that ended
     // early topped them on a handful of holes: 0/1 led 2020's Bogey Avoidance, Campbell's 11-hole
     // withdrawal led 2016's Birdie or Better %, and two 14-hole cards led 2026's Holes per Eagle
@@ -307,6 +313,8 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
     let birdieOrBetterCount = 0;
     let parCount = 0;
     let bogeyOrWorseCount = 0;
+    let bogeyCount = 0;
+    let doubleBogeyOrWorseCount = 0;
     let strokesGainedTotal = 0;
     let holesPlayed = 0;
 
@@ -331,6 +339,8 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       if (relative <= -1) birdieOrBetterCount += 1;
       else if (relative === 0) parCount += 1;
       else bogeyOrWorseCount += 1;
+      if (relative === 1) bogeyCount += 1;
+      if (relative >= 2) doubleBogeyOrWorseCount += 1;
 
       const fieldAverage = holeFieldAverage[i];
       if (fieldAverage !== undefined) strokesGainedTotal += fieldAverage - score;
@@ -352,6 +362,10 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
       birdieRows.push({ player, value: birdieCount, display: String(birdieCount) });
       parCountRows.push({ player, value: parCount, display: String(parCount) });
       bogeyOrWorseRows.push({ player, value: bogeyOrWorseCount, display: String(bogeyOrWorseCount) });
+      bogeyRows.push({ player, value: bogeyCount, display: String(bogeyCount) });
+      doubleBogeyOrWorseRows.push({ player, value: doubleBogeyOrWorseCount, display: String(doubleBogeyOrWorseCount) });
+      // Only players who made one, as the eagle tables.
+      if (holesInOne > 0) holeInOneRows.push({ player, value: holesInOne, display: String(holesInOne) });
       // Only once something has happened: a run of pars alone has neither birdies nor bogeys to compare.
       if (birdieOrBetterCount + bogeyOrWorseCount > 0) {
         birdieToBogeyRows.push({ row: birdieToBogeyRow(player, birdieOrBetterCount, bogeyOrWorseCount), chances: ranked });
@@ -388,7 +402,7 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
 
   birdieOrBetterRows.sort((a, b) => b.value - a.value);
   assignPositions(birdieOrBetterRows);
-  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5]]) {
+  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], bogeyRows, doubleBogeyOrWorseRows, holeInOneRows]) {
     rows.sort((a, b) => b.value - a.value);
     assignPositions(rows);
   }
@@ -416,6 +430,20 @@ async function getScoringCategories(mode: ScoringMode, championshipId?: string):
     { key: `most-birdies-${mode}`, title: `Most Birdies - ${label}`, columnLabel: "TOTAL", rows: birdieRows, note: "Birdies only; an eagle isn't counted." },
     { key: `most-pars-${mode}`, title: `Most Pars - ${label}`, columnLabel: "TOTAL", rows: parCountRows },
     { key: `most-bogeys-or-worse-${mode}`, title: `Most Bogeys or Worse - ${label}`, columnLabel: "TOTAL", rows: bogeyOrWorseRows },
+    {
+      key: `most-bogeys-${mode}`,
+      title: `Most Bogeys - ${label}`,
+      columnLabel: "TOTAL",
+      rows: bogeyRows,
+      note: "Bogeys only; a double bogey isn't counted.",
+    },
+    {
+      key: `most-double-bogeys-or-worse-${mode}`,
+      title: `Most Double Bogeys or Worse - ${label}`,
+      columnLabel: "TOTAL",
+      rows: doubleBogeyOrWorseRows,
+    },
+    { key: `holes-in-one-${mode}`, title: `Holes in One - ${label}`, columnLabel: "TOTAL", rows: holeInOneRows, emptyMessage: "No holes in one." },
     {
       key: `bounce-back-${mode}`,
       title: `Bounce Back - ${label}`,

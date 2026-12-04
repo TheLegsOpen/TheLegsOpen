@@ -30,13 +30,15 @@ export const FIGURE_CHIP_CLASS = "bg-[#FFD062] text-black";
 
 /**
  * Hole-score counts in the scorecard's own square colours: eagles its plum, birdies its red, pars its
- * grey, bogeys its navy (with a light edge, as navy on the navy card would otherwise disappear).
+ * grey, bogeys its navy (with a light edge, as navy on the navy card would otherwise disappear),
+ * double bogeys or worse its light blue. A 0 keeps the colour, so the card reads as a scorecard key.
  */
 const SHAPE_CLASS = {
   eagle: "size-9 min-w-0 bg-[#910149] px-0 text-white",
   birdie: "size-9 min-w-0 bg-[#CB333B] px-0 text-white",
   par: "size-9 min-w-0 bg-[#B0B0B0] px-0 text-black",
   bogey: "size-9 min-w-0 border border-white/40 bg-[#08325A] px-0 text-white",
+  doubleBogey: "size-9 min-w-0 bg-[#4D91C6] px-0 text-white",
 } as const;
 
 /**
@@ -90,8 +92,7 @@ function StatValue({
   shape?: keyof typeof SHAPE_CLASS;
   label: string;
 }) {
-  // A 0 stays in the plain box: a nought in the birdie red would read as a birdie made.
-  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape && row.value > 0 ? SHAPE_CLASS[shape] : FIGURE_CHIP_CLASS;
+  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape ? SHAPE_CLASS[shape] : FIGURE_CHIP_CLASS;
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-bold">{label}</p>
@@ -129,13 +130,13 @@ function ScoringCards({
 }) {
   const row = (key: string) => findRow(categories, `${key}-${mode}`, playerId);
   const has = (key: string) => categories.some((c) => c.key === `${key}-${mode}`);
-  const birdies = row("most-birdies-or-better");
   // A year is one round, where some tiles only repeat another (see withoutYearDuplicates in
   // statistics.ts): those show on the career cards alone. Only a year has the best nines.
   const oneYear = has("best-front-9");
   // Tables that list only players who made one: anyone else who played is on nought.
   const zero = (key: string, presentKey: string) => orZero(categories, `${key}-${mode}`, `${presentKey}-${mode}`, playerId);
   const eagles = zero("most-eagles-or-better", "most-birdies-or-better");
+  const holesInOne = zero("holes-in-one", "most-birdies-or-better");
   const par4Eagles = zero("par-4-eagles", "most-birdies-or-better");
   const par5Eagles = zero("par-5-eagles", "most-birdies-or-better");
   // Career only: one championship is one round, so a per-round average there would only repeat the counts.
@@ -157,17 +158,18 @@ function ScoringCards({
           <StatValue row={row("best-back-9")} useParColoring label="Back 9" />
         </StatCard>
       ) : null}
+      {/* One of each scorecard score, in its colour, so together they make up every hole played. */}
       <StatCard title="Hole scores">
-        <StatValue row={birdies} shape="birdie" label="Birdies or Better" />
-        {oneYear ? null : <StatValue row={row("most-birdies")} shape="birdie" label="Birdies" />}
+        <StatValue row={eagles} shape="eagle" label="Eagles or Better" />
+        <StatValue row={row("most-birdies")} shape="birdie" label="Birdies" />
         <StatValue row={row("most-pars")} shape="par" label="Pars" />
-        <StatValue row={row("most-bogeys-or-worse")} shape="bogey" label="Bogeys or Worse" />
+        <StatValue row={row("most-bogeys")} shape="bogey" label="Bogeys" />
+        <StatValue row={row("most-double-bogeys-or-worse")} shape="doubleBogey" label="Double Bogeys or Worse" />
       </StatCard>
       <StatCard title="Eagles">
-        <StatValue row={eagles} shape="eagle" label="Eagles or Better" />
-        <StatValue row={par4Eagles} shape="eagle" label="Par 4s" />
-        <StatValue row={par5Eagles} shape="eagle" label="Par 5s" />
-        {oneYear ? null : <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />}
+        <StatValue row={holesInOne} label="Hole in One" />
+        <StatValue row={par4Eagles} label="Par 4s" />
+        <StatValue row={par5Eagles} label="Par 5s" />
       </StatCard>
       {has("birdie-average") ? (
         <StatCard title="Per round">
