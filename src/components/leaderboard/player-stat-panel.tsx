@@ -159,7 +159,7 @@ function ScoringCards({
       ) : null}
       <StatCard title="Hole scores">
         <StatValue row={birdies} shape="birdie" label="Birdies or Better" />
-        {oneYear ? null : <StatValue row={row("most-birdies")} label="Birdies" />}
+        {oneYear ? null : <StatValue row={row("most-birdies")} shape="birdie" label="Birdies" />}
         <StatValue row={row("most-pars")} shape="par" label="Pars" />
         <StatValue row={row("most-bogeys-or-worse")} shape="bogey" label="Bogeys or Worse" />
       </StatCard>
