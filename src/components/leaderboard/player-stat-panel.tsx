@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 
 import { cn, ordinal } from "@/lib/utils";
-import { scorePillClass, TILE_CLASS, NEUTRAL_TILE_CLASS } from "@/components/leaderboard/leaderboard-table";
+import { scorePillClass } from "@/components/leaderboard/leaderboard-table";
 import type { StatCategory, StatRow } from "@/lib/statistics";
 import type { ScoringMode } from "@/lib/data/scoring-statistics";
 
@@ -23,13 +23,40 @@ function findRow(categories: StatCategory[], key: string, playerId: string): Sta
   return categories.find((category) => category.key === key)?.rows.find((row) => row.player.id === playerId);
 }
 
-function StatCard({ title, children }: { title: string; children: React.ReactNode }) {
+/** A figure's box: flat, square-cornered, as theopen.com's player stats. */
+export const CHIP_CLASS = "inline-flex min-w-[3.25rem] items-center justify-center px-2.5 py-1.5 text-sm font-bold tabular-nums";
+/** Any figure that isn't to par: counts, rates, streaks, averages. */
+export const LIGHT_CHIP_CLASS = "bg-white/15 text-white";
+
+/** Birdies and eagles in the scorecard's circle, bogeys in its square, as theopen.com's hole scores. */
+const SHAPE_CLASS = {
+  circle: "size-9 min-w-0 rounded-full bg-[#CB333B] px-0 text-white",
+  square: "size-9 min-w-0 bg-[#B0B0B0] px-0 text-black",
+} as const;
+
+/**
+ * One card of figures on navy: a lighter-navy panel with its title on the left and the figures
+ * across to the right; on a phone the title sits above them. A note goes under the figures.
+ */
+export function StatCard({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="border border-surface-dark-foreground/15 bg-surface-dark-foreground/5 p-4">
-      <p className="mb-3 font-display text-base font-bold">{title}</p>
-      <div className="flex flex-wrap gap-6">{children}</div>
+    <div className="grid gap-4 border border-white/15 bg-white/[0.06] p-4 sm:grid-cols-[11rem_1fr] sm:p-5">
+      <p className="font-display text-lg font-bold leading-tight">{title}</p>
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap gap-x-8 gap-y-5">{children}</div>
+        {note ? <div className="text-xs text-white/60">{note}</div> : null}
+      </div>
     </div>
   );
+}
+
+export function RankText({ position, tied }: { position?: number; tied?: boolean }) {
+  return position ? (
+    <span className="text-sm text-white/70">
+      {tied ? "T" : ""}
+      {ordinal(position)}
+    </span>
+  ) : null;
 }
 
 /**
@@ -47,21 +74,25 @@ function orZero(categories: StatCategory[], key: string, presentKey: string, pla
   return { ...present, value: 0, display: "0", position: ahead + 1, tied: field.length - ahead > 1, unranked: undefined };
 }
 
-function StatValue({ row, useParColoring, label }: { row: StatRow | undefined; useParColoring?: boolean; label: string }) {
+function StatValue({
+  row,
+  useParColoring,
+  shape,
+  label,
+}: {
+  row: StatRow | undefined;
+  useParColoring?: boolean;
+  shape?: keyof typeof SHAPE_CLASS;
+  label: string;
+}) {
+  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape ? SHAPE_CLASS[shape] : LIGHT_CHIP_CLASS;
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      <div className="flex items-center gap-2">
-        <span className={cn(TILE_CLASS, "min-w-[3rem]", row && useParColoring ? scorePillClass(row.value) : NEUTRAL_TILE_CLASS)}>
-          {row ? row.display : "—"}
-        </span>
-        {row?.position ? (
-          <span className="text-sm text-surface-dark-foreground/60">
-            {row.tied ? "T" : ""}
-            {ordinal(row.position)}
-          </span>
-        ) : null}
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm font-bold">{label}</p>
+      <div className="flex items-center gap-2.5">
+        <span className={cn(CHIP_CLASS, colour)}>{row ? row.display : "—"}</span>
+        <RankText position={row?.position} tied={row?.tied} />
       </div>
-      <p className="text-xs uppercase tracking-wide text-surface-dark-foreground/50">{label}</p>
     </div>
   );
 }
@@ -106,9 +137,8 @@ function ScoringCards({
   const inSixties = orZero(categories, "rounds-in-the-60s-nett", "birdie-average-nett", playerId);
 
   return (
-    // auto-fit rather than a fixed number of columns: the cards wrap to fit the popup or the
-    // profile, and a single card takes the full width.
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+    // Full-width cards one under another, each a row of figures, as theopen.com's player stats.
+    <div className="flex flex-col gap-3">
       <StatCard title="Scoring by par vs field">
         <StatValue row={row("par-3-scoring")} useParColoring label="Par 3s" />
         <StatValue row={row("par-4-scoring")} useParColoring label="Par 4s" />
@@ -122,13 +152,13 @@ function ScoringCards({
         </StatCard>
       ) : null}
       <StatCard title="Hole scores">
-        <StatValue row={birdies} label="Birdies or Better" />
+        <StatValue row={birdies} shape="circle" label="Birdies or Better" />
         {oneYear ? null : <StatValue row={row("most-birdies")} label="Birdies" />}
         <StatValue row={row("most-pars")} label="Pars" />
-        <StatValue row={row("most-bogeys-or-worse")} label="Bogeys or Worse" />
+        <StatValue row={row("most-bogeys-or-worse")} shape="square" label="Bogeys or Worse" />
       </StatCard>
       <StatCard title="Eagles">
-        <StatValue row={eagles} label="Eagles or Better" />
+        <StatValue row={eagles} shape="circle" label="Eagles or Better" />
         <StatValue row={par4Eagles} label="Par 4s" />
         <StatValue row={par5Eagles} label="Par 5s" />
         {oneYear ? null : <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />}
@@ -178,14 +208,14 @@ function StreakCards({ categories, playerId, oneYear }: { categories: StatCatego
   // row but none there simply never had one: that's 0, ranked with everyone else on 0.
   const run = (key: string, mode: ScoringMode) => orZero(categories, key, `longest-par-or-better-streak-${mode}`, playerId);
   const modeRow = (label: string, children: React.ReactNode) => (
-    <div className="flex w-full flex-col gap-2">
-      <p className="text-xs font-bold uppercase tracking-wide text-surface-dark-foreground/70">{label}</p>
-      <div className="flex flex-wrap gap-6">{children}</div>
+    <div className="flex w-full flex-col gap-3">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/60">{label}</p>
+      <div className="flex flex-wrap gap-x-8 gap-y-5">{children}</div>
     </div>
   );
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-3">
+    <div className="flex flex-col gap-3">
       <StatCard title="Longest streaks">
         {STREAK_MODES.map(({ mode, label }) => (
           <Fragment key={mode}>
@@ -309,7 +339,7 @@ export function PlayerStatPanel({
               "rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors",
               tab === t.key
                 ? "border-accent bg-accent text-accent-foreground"
-                : "border-surface-dark-foreground/30 text-surface-dark-foreground hover:border-accent hover:text-accent",
+                : "border-white/30 text-white hover:border-accent hover:text-accent",
             )}
           >
             {t.label}
@@ -318,7 +348,7 @@ export function PlayerStatPanel({
       </div>
 
       {!hasAnyData ? (
-        <p className="border border-dashed border-surface-dark-foreground/20 p-4 text-sm text-surface-dark-foreground/60">
+        <p className="border border-dashed border-white/20 p-4 text-sm text-white/60">
           No statistics yet — this player hasn&apos;t posted a score.
         </p>
       ) : tab === "nett" ? (

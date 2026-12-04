@@ -93,10 +93,10 @@ export function PlayerPopup({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] w-full max-w-5xl overflow-y-auto border-none bg-surface-dark p-0 text-surface-dark-foreground">
+      <DialogContent className="max-h-[85vh] w-full max-w-5xl overflow-y-auto border-none bg-primary p-0 text-white">
         <DialogTitle className="sr-only">{player.name}</DialogTitle>
 
-        <div className="relative flex flex-col gap-3 bg-primary p-5 pl-14 pr-16 text-primary-foreground sm:flex-row sm:items-start">
+        <div className="relative flex flex-col gap-3 border-b border-white/10 bg-primary p-5 pl-14 pr-16 text-primary-foreground sm:flex-row sm:items-start">
           <button
             type="button"
             onClick={onToggleFavorite}
@@ -151,7 +151,7 @@ export function PlayerPopup({
         </div>
 
         <div className="p-5">
-          <label className="relative mb-3 inline-flex items-center gap-2 rounded-full border border-surface-dark-foreground/30 px-4 py-2 text-sm font-bold uppercase tracking-wide text-surface-dark-foreground transition-colors hover:border-accent">
+          <label className="relative mb-3 inline-flex items-center gap-2 rounded-full border border-white/30 px-4 py-2 text-sm font-bold uppercase tracking-wide text-white transition-colors hover:border-accent">
             <span className="sr-only">Select competition</span>
             <select
               value={competition}
@@ -170,12 +170,12 @@ export function PlayerPopup({
           {activeEntry ? (
             <ScorecardGrid entry={activeEntry} competition={competition} />
           ) : (
-            <p className="text-sm text-surface-dark-foreground/60">No scorecard yet for this competition.</p>
+            <p className="text-sm text-white/60">No scorecard yet for this competition.</p>
           )}
 
           {main.started ? (
             <div className="mt-8">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-surface-dark-foreground/50">Statistics</p>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-white/50">Statistics</p>
               <PlayerStatPanel
                 playerId={player.id}
                 nettCategories={nettCategories}
