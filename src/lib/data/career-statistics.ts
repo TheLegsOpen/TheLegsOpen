@@ -383,7 +383,8 @@ async function getCareerScoringCategories(mode: ScoringMode): Promise<StatCatego
   assignPositions(strokesGainedRows);
   eagleRows.sort((a, b) => b.value - a.value);
   assignPositions(eagleRows);
-  for (const rows of [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows, bogeyRows, doubleBogeyOrWorseRows, holeInOneRows, par3EagleRows]) {
+  const countTables = [birdieRows, parEagleRows[4], parEagleRows[5], roundsInSixtiesRows, bogeyRows, doubleBogeyOrWorseRows, holeInOneRows, par3EagleRows];
+  for (const rows of countTables) {
     rows.sort((a, b) => b.value - a.value);
     assignPositions(rows);
   }
