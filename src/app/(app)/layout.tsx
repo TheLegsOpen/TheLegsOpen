@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Analytics } from "@vercel/analytics/next";
 
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -137,6 +138,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <BottomNav links={menu.topLinks} />
           <CookieBanner logoUrl={theme.logoUrl} {...cookieBannerText} />
         </MotionProvider>
+        <Analytics />
       </body>
     </html>
   );
