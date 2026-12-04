@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 
-import { CHIP_CLASS, LIGHT_CHIP_CLASS, StatCard } from "@/components/leaderboard/player-stat-panel";
+import { CHIP_CLASS, FIGURE_CHIP_CLASS, StatCard } from "@/components/leaderboard/player-stat-panel";
 import { ScorecardGrid, type ScorecardEntry } from "@/components/players/scorecard-grid";
 import { formatToPar } from "@/lib/leaderboard";
 import { cn, formatDate } from "@/lib/utils";
@@ -28,7 +28,7 @@ function FinishTile({ value, label }: { value: number; label: string }) {
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-bold">{label}</p>
-      <span className={cn(CHIP_CLASS, LIGHT_CHIP_CLASS)}>{value}</span>
+      <span className={cn(CHIP_CLASS, FIGURE_CHIP_CLASS)}>{value}</span>
     </div>
   );
 }

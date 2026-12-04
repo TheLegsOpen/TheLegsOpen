@@ -25,13 +25,17 @@ function findRow(categories: StatCategory[], key: string, playerId: string): Sta
 
 /** A figure's box: flat, square-cornered, as theopen.com's player stats. */
 export const CHIP_CLASS = "inline-flex min-w-[3.25rem] items-center justify-center px-2.5 py-1.5 text-sm font-bold tabular-nums";
-/** Any figure that isn't to par: counts, rates, streaks, averages. */
-export const LIGHT_CHIP_CLASS = "bg-white/15 text-white";
+/** Any figure that isn't to par or a hole score: counts, rates, streaks, averages. The leaderboard's yellow. */
+export const FIGURE_CHIP_CLASS = "bg-[#FFD062] text-black";
 
-/** Birdies and eagles in the scorecard's circle, bogeys in its square, as theopen.com's hole scores. */
+/**
+ * Hole-score counts in the scorecard's own colours: birdies and eagles in its red circle, pars its
+ * grey, bogeys its navy (with a light edge, as navy on the navy card would otherwise disappear).
+ */
 const SHAPE_CLASS = {
-  circle: "size-9 min-w-0 rounded-full bg-[#CB333B] px-0 text-white",
-  square: "size-9 min-w-0 bg-[#B0B0B0] px-0 text-black",
+  birdie: "size-9 min-w-0 rounded-full bg-[#CB333B] px-0 text-white",
+  par: "size-9 min-w-0 bg-[#B0B0B0] px-0 text-black",
+  bogey: "size-9 min-w-0 border border-white/40 bg-[#08325A] px-0 text-white",
 } as const;
 
 /**
@@ -86,7 +90,7 @@ function StatValue({
   label: string;
 }) {
   // A 0 stays in the plain box: a nought in the red circle would read as a birdie made.
-  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape && row.value > 0 ? SHAPE_CLASS[shape] : LIGHT_CHIP_CLASS;
+  const colour = row && useParColoring ? scorePillClass(row.value) : row && shape && row.value > 0 ? SHAPE_CLASS[shape] : FIGURE_CHIP_CLASS;
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-bold">{label}</p>
@@ -153,13 +157,13 @@ function ScoringCards({
         </StatCard>
       ) : null}
       <StatCard title="Hole scores">
-        <StatValue row={birdies} shape="circle" label="Birdies or Better" />
+        <StatValue row={birdies} shape="birdie" label="Birdies or Better" />
         {oneYear ? null : <StatValue row={row("most-birdies")} label="Birdies" />}
-        <StatValue row={row("most-pars")} label="Pars" />
-        <StatValue row={row("most-bogeys-or-worse")} shape="square" label="Bogeys or Worse" />
+        <StatValue row={row("most-pars")} shape="par" label="Pars" />
+        <StatValue row={row("most-bogeys-or-worse")} shape="bogey" label="Bogeys or Worse" />
       </StatCard>
       <StatCard title="Eagles">
-        <StatValue row={eagles} shape="circle" label="Eagles or Better" />
+        <StatValue row={eagles} shape="birdie" label="Eagles or Better" />
         <StatValue row={par4Eagles} label="Par 4s" />
         <StatValue row={par5Eagles} label="Par 5s" />
         {oneYear ? null : <StatValue row={row("holes-per-eagle")} label="Holes per Eagle" />}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-import { CHIP_CLASS, LIGHT_CHIP_CLASS, PlayerStatPanel, RankText, StatCard } from "@/components/leaderboard/player-stat-panel";
+import { CHIP_CLASS, FIGURE_CHIP_CLASS, PlayerStatPanel, RankText, StatCard } from "@/components/leaderboard/player-stat-panel";
 import { CAREER_RANK_MINIMUM, formatStrokeAverage, type CareerRank, type CareerSummary, type StrokeAverage } from "@/lib/career-summary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -52,14 +52,14 @@ function SummaryValue({
     <div className="flex flex-col items-start gap-2">
       <p className="text-sm font-bold">{label}</p>
       <div className="flex items-center gap-2.5">
-        <span className={cn(CHIP_CLASS, "min-w-[3.75rem]", LIGHT_CHIP_CLASS)} title={weighted ? "Actual" : undefined}>
+        <span className={cn(CHIP_CLASS, "min-w-[3.75rem]", FIGURE_CHIP_CLASS)} title={weighted ? "Actual" : undefined}>
           {value}
         </span>
         <RankText {...rank} />
       </div>
       {weighted ? (
         <div className="flex items-center gap-2.5">
-          <span className={cn(CHIP_CLASS, "min-w-[3.75rem] border border-white/60 text-white")} title="Weighted">
+          <span className={cn(CHIP_CLASS, "min-w-[3.75rem] border border-[#FFD062] text-[#FFD062]")} title="Weighted">
             {weighted}
           </span>
           <RankText {...weightedRank} />
@@ -83,8 +83,8 @@ function averageValue(figure: StrokeAverage, ranks: Record<string, CareerRank>, 
 function TileKey() {
   return (
     <span className="mr-1 inline-flex items-center gap-1.5 align-middle">
-      <span className="inline-block size-2.5 bg-white/30" aria-hidden="true" /> Actual
-      <span className="ml-1 inline-block size-2.5 border border-white/60" aria-hidden="true" /> Weighted.
+      <span className="inline-block size-2.5 bg-[#FFD062]" aria-hidden="true" /> Actual
+      <span className="ml-1 inline-block size-2.5 border border-[#FFD062]" aria-hidden="true" /> Weighted.
     </span>
   );
 }
