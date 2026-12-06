@@ -13,6 +13,7 @@ import {
   type ScoringGroupData,
 } from "@/components/scoring/scoring-app";
 import { FinishRoundButton } from "@/components/scoring/finish-round-button";
+import { ScorerIdentityForm } from "@/components/scoring/scorer-identity-form";
 import { Button } from "@/components/ui/button";
 import type { Venue, Player, Scorecard } from "@/payload-types";
 
@@ -72,9 +73,27 @@ export default async function ScorePlayPage() {
     yards: venue?.holes?.[i]?.yards ?? undefined,
   }));
 
-  const players = (group.players ?? []).filter(
+  const groupPlayers = (group.players ?? []).filter(
     (p): p is Player => typeof p === "object",
   );
+
+  // Before the first score: who's holding the phone, and on a marker round whose card they mark.
+  // An admin who picked the group is already known by email and scores the whole group.
+  const markerMode = round.scoringMode === "marker" && !session.viaAdmin;
+  if (!session.scorerName || (markerMode && !session.markedPlayerId)) {
+    return (
+      <ScorerIdentityForm
+        groupLabel={`${group.time} · ${group.tee} tee`}
+        players={groupPlayers.map((p) => ({ id: String(p.id), name: p.name }))}
+        markerMode={markerMode}
+      />
+    );
+  }
+
+  // A marker sees and scores only the one card they mark.
+  const players = markerMode
+    ? groupPlayers.filter((p) => String(p.id) === session.markedPlayerId)
+    : groupPlayers;
   const playerIds = players.map((p) => String(p.id));
 
   const scorecards = await payload.find({
@@ -125,36 +144,35 @@ export default async function ScorePlayPage() {
           playerName: player.name,
           scorecardId: String(card.id),
           holes,
+          signedAt: card.signedAt ?? undefined,
+          signedBy: card.signedBy ?? undefined,
+          withdrawn: Boolean(card.withdrawn),
         };
       })
       .filter((p): p is NonNullable<typeof p> => p !== undefined),
   };
 
   /**
-   * Once every player has all 18 holes in, the card is finished and this stops being an entry
-   * screen.
-   *
-   * Without this, a scorer who has confirmed their round can walk back into it with the browser's
-   * back button and change a result that is already on the leaderboard. There is no new field
-   * recording "confirmed" -- a complete card is the same fact, and adding a column to a collection
-   * is not something to do days before a championship.
-   *
-   * An X counts as played, so a no-return round still closes properly.
+   * A signed card is the organiser's from then on, so the phone only shows cards still open. A
+   * withdrawn player has left the course and has nothing left to score or sign. Once nothing is
+   * open, this stops being an entry screen -- which also stops the browser's back button walking a
+   * scorer back into a finished round.
    */
-  const roundComplete =
-    groupData.players.length > 0 &&
-    groupData.players.every((player) =>
-      player.holes.every((hole) => hole.strokes !== undefined || hole.noReturn),
-    );
+  const openPlayers = groupData.players.filter((p) => !p.signedAt && !p.withdrawn);
+  const signedPlayers = groupData.players.filter((p) => p.signedAt);
 
-  if (roundComplete) {
+  if (groupData.players.length > 0 && openPlayers.length === 0) {
+    const signedBy = Array.from(new Set(signedPlayers.map((p) => p.signedBy).filter(Boolean)));
     return (
       <div className="flex h-[100svh] flex-col justify-center gap-6 p-6 text-center">
         <div className="flex flex-col gap-2">
-          <h1 className="font-display text-3xl font-bold">Card complete</h1>
+          <h1 className="font-display text-3xl font-bold">
+            {signedPlayers.length === 1 ? "Card signed" : "Cards signed"}
+          </h1>
           <p className="text-base text-primary-foreground/70">
-            {groupData.groupLabel} is in. Any change from here has to be made by
-            an administrator.
+            {groupData.groupLabel}
+            {signedBy.length > 0 ? `, confirmed by ${signedBy.join(" and ")}` : ""}. Any change from
+            here has to be made by the organiser.
           </p>
         </div>
         <div className="flex flex-col gap-3">
@@ -172,5 +190,17 @@ export default async function ScorePlayPage() {
     );
   }
 
-  return <ScoringApp group={groupData} canSwitchGroup={canSwitchGroup} />;
+  // Every hole in but not yet confirmed: open on the final review, where the card is confirmed.
+  // An X counts as played, so a no-return round still closes properly.
+  const roundComplete = openPlayers.every((player) =>
+    player.holes.every((hole) => hole.strokes !== undefined || hole.noReturn),
+  );
+
+  return (
+    <ScoringApp
+      group={{ ...groupData, players: openPlayers }}
+      canSwitchGroup={canSwitchGroup}
+      startOnReview={roundComplete}
+    />
+  );
 }

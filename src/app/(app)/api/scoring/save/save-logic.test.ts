@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { saveScores, type ScoringPayloadClient } from "./save-logic";
+import { believableEntryTime, saveScores, SESSION_REJECTION, SIGNED_REJECTION, type ScoringPayloadClient } from "./save-logic";
 import { generateLiveBlogPosts } from "@/lib/live-blog/generate";
 import { computeScorecardTotals } from "@/lib/scoring";
 import { createFakePayload } from "@/lib/live-blog/__fixtures__/fake-payload";
@@ -195,8 +195,89 @@ describe("saveScores", () => {
 
     expect(updateSpy).toHaveBeenCalled();
     for (const call of updateSpy.mock.calls) {
-      expect((call[0] as { context?: unknown }).context).toBeUndefined();
+      // The context carries only who scored, for the score-change log.
+      expect((call[0] as { context?: Record<string, unknown> }).context?.suppressLiveBlog).toBeUndefined();
     }
+  });
+
+  it("logs who scored: the session's scorer and the phone's device id reach the update's context", async () => {
+    const { payload, rawPayload, sessionA, scorecardAId } = seedFixture();
+    const updateSpy = vi.spyOn(rawPayload, "update");
+    await saveScores(payload, { ...sessionA, scorerName: "John Pow", scorerPlayerId: PLAYER_A_ID }, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4 }], "device-1");
+    expect((updateSpy.mock.calls[0][0] as { context?: Record<string, unknown> }).context?.scoreActor).toEqual({
+      source: "phone",
+      name: "John Pow",
+      playerId: PLAYER_A_ID,
+      deviceId: "device-1",
+    });
+  });
+
+  it("writes nothing when the hole already holds that score -- a retry or a second phone agreeing", async () => {
+    const { payload, rawPayload, sessionA, scorecardAId } = seedFixture();
+    await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4 }]);
+    const updateSpy = vi.spyOn(rawPayload, "update");
+    const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4, base: null }]);
+    expect(result.applied).toHaveLength(1);
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps the saved score and flags a conflict when someone else changed the hole after this phone last knew it", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    // Phone 1 enters a 4 on a blank hole.
+    await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 4, base: null }], "phone-1");
+    // Phone 2 still thinks the hole is blank and sends a 5.
+    const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 5, base: null }], "phone-2");
+
+    expect(result.applied).toEqual([]);
+    expect(result.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 7, saved: { strokes: 4, noReturn: false } }]);
+    const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
+    expect((card.holes as { strokes?: number }[])[6].strokes).toBe(4);
+    const logged = (await payload.find({ collection: "score-changes" })).docs;
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ holeNumber: 7, before: "4", after: "5", outcome: "conflict", deviceId: "phone-2" });
+  });
+
+  it("applies a change whose base matches what's saved -- the scorer correcting their own score", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 4, base: null }]);
+    const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 5, base: { strokes: 4, noReturn: false } }]);
+    expect(result.conflicts).toEqual([]);
+    const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
+    expect((card.holes as { strokes?: number }[])[6].strokes).toBe(5);
+  });
+
+  it("refuses any phone change to a signed card, and logs it", async () => {
+    const { payload, rawPayload, sessionA, scorecardAId } = seedFixture();
+    await rawPayload.update({ collection: "scorecards", id: scorecardAId, data: { signedAt: "2026-08-13T16:00:00.000Z" } });
+    const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4 }]);
+    expect(result.rejected).toEqual([{ scorecardId: scorecardAId, holeNumber: 1, reason: SIGNED_REJECTION }]);
+    const logged = (await payload.find({ collection: "score-changes" })).docs;
+    expect(logged[0]).toMatchObject({ outcome: "rejected-signed", after: "4" });
+  });
+
+  it("stamps a first-entered hole with the phone's entry time, so a late sync doesn't move it", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    const enteredAt = Date.now() - 40 * 60 * 1000;
+    await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 2, strokes: 4, base: null, enteredAt }]);
+    const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
+    expect((card.holes as { recordedAt?: string }[])[1].recordedAt).toBe(new Date(enteredAt).toISOString());
+  });
+
+  it("confines a marker to the one card they mark", async () => {
+    const { payload, rawPayload, sessionA, scorecardAId } = seedFixture();
+    const round = await rawPayload.findByID({ collection: "tee-time-rounds", id: "ttr-1" });
+    const groups = round.groups as { id: string; players: unknown[] }[];
+    groups[0].players = [findPlayer(PLAYER_A_ID), findPlayer(PLAYER_B_ID)];
+    await rawPayload.update({ collection: "tee-time-rounds", id: "ttr-1", data: { scoringMode: "marker", groups } });
+
+    // Marking Bobby Ferguson: John Pow's card is off limits.
+    const marking = { ...sessionA, markedPlayerId: PLAYER_B_ID };
+    const result = await saveScores(payload, marking, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4 }]);
+    expect(result.rejected[0].reason).toBe("not a scorecard in this group");
+
+    // Without having said whose card they mark, nothing saves -- and it reads as a session problem, so the phone keeps the scores.
+    const unidentified = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 1, strokes: 4 }]);
+    expect(unidentified.rejected[0].reason).toBe(SESSION_REJECTION);
   });
 
   it("really does let a live-blog post fire for an on-course save, end to end", async () => {
@@ -221,5 +302,20 @@ describe("saveScores", () => {
     await generateLiveBlogPosts({ doc, previousDoc, req, operation: "update", context: {} } as any);
 
     expect(rawPayload.liveBlogPosts().length).toBeGreaterThan(0);
+  });
+});
+
+describe("believableEntryTime", () => {
+  const now = Date.parse("2026-08-13T15:00:00.000Z");
+  it("uses the phone's time when it is recent", () => {
+    expect(believableEntryTime(now - 30 * 60 * 1000, now)).toBe("2026-08-13T14:30:00.000Z");
+  });
+  it("ignores a time in the future or more than 12 hours old -- a phone with a wrong clock", () => {
+    expect(believableEntryTime(now + 10 * 60 * 1000, now)).toBeUndefined();
+    expect(believableEntryTime(now - 13 * 60 * 60 * 1000, now)).toBeUndefined();
+    expect(believableEntryTime(undefined, now)).toBeUndefined();
+  });
+  it("allows a minute of clock drift, clamped to now", () => {
+    expect(believableEntryTime(now + 30_000, now)).toBe(new Date(now).toISOString());
   });
 });

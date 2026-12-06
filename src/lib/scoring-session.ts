@@ -29,6 +29,14 @@ export interface ScoringSessionPayload {
    * holding a Payload cookie is not the same thing, since an admin testing on their own phone
    * signs in with a PIN like everyone else and should see exactly what a scorer sees. */
   viaAdmin?: boolean;
+  /** Who is holding the phone, as shown in the score-change log: a player's name, "Not playing", or
+   * an admin's email. Unset until the scorer has answered "Who's scoring?" after the PIN. */
+  scorerName?: string;
+  /** The player holding the phone, when that is a player in the group. */
+  scorerPlayerId?: string;
+  /** Marker scoring only: the one player whose card this phone marks. Saves and sign-off are
+   * confined to that player's scorecard. */
+  markedPlayerId?: string;
 }
 
 function getSecretKey(): Uint8Array {
@@ -61,12 +69,20 @@ export async function verifyScoringSession(token: string | undefined | null): Pr
     ) {
       return null;
     }
-    return {
+    // Every optional field has to be carried across by name. viaAdmin used to be left out here, so
+    // the admin's Switch link never showed however the session had been issued.
+    const optionalString = (value: unknown) => (typeof value === "string" ? value : undefined);
+    const session: ScoringSessionPayload = {
       teeTimeRoundId: payload.teeTimeRoundId,
       groupId: payload.groupId,
-      championshipId: typeof payload.championshipId === "string" ? payload.championshipId : undefined,
+      championshipId: optionalString(payload.championshipId),
       pinVersion: payload.pinVersion,
     };
+    if (payload.viaAdmin === true) session.viaAdmin = true;
+    if (optionalString(payload.scorerName)) session.scorerName = optionalString(payload.scorerName);
+    if (optionalString(payload.scorerPlayerId)) session.scorerPlayerId = optionalString(payload.scorerPlayerId);
+    if (optionalString(payload.markedPlayerId)) session.markedPlayerId = optionalString(payload.markedPlayerId);
+    return session;
   } catch (err) {
     if (err instanceof joseErrors.JWTExpired || err instanceof joseErrors.JWSSignatureVerificationFailed || err instanceof joseErrors.JWSInvalid) {
       return null;

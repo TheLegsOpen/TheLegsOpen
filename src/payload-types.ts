@@ -90,6 +90,8 @@ export interface Config {
     scorecards: Scorecard;
     'live-blog-posts': LiveBlogPost;
     'live-blog-trigger-log': LiveBlogTriggerLog;
+    /** Hand-added with the collection -- see note at top of file. */
+    'score-changes': ScoreChange;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -785,6 +787,7 @@ export interface TeeTimeRound {
         id?: string | null;
       }[]
     | null;
+  scoringMode?: ('group' | 'marker') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -837,6 +840,12 @@ export interface Scorecard {
   playingHandicap?: number | null;
   withdrawn?: boolean | null;
   scoreUpdatedAt?: string | null;
+  signedAt?: string | null;
+  signedBy?: string | null;
+  signedByPlayer?: (string | Player) | null;
+  signedDevice?: string | null;
+  marker?: (string | Player) | null;
+  markerDevice?: string | null;
   holes?:
     | {
         holeNumber: number;
@@ -932,6 +941,28 @@ export interface LiveBlogTriggerLog {
   suppressionReason?: ('DISABLED' | 'LOW_SIGNIFICANCE' | 'COOLDOWN' | 'MAX_PER_HOUR' | 'DUPLICATE' | 'FACT_VALIDATION_FAILED' | 'LOWER_PRIORITY') | null;
   post?: (string | LiveBlogPost) | null;
   evaluatedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Hand-added — see note at top of file.
+ */
+export interface ScoreChange {
+  id: string;
+  scorecard: string | Scorecard;
+  player?: (string | Player) | null;
+  championship?: (string | Championship) | null;
+  teeTimeRound?: (string | TeeTimeRound) | null;
+  holeNumber: number;
+  before?: string | null;
+  after?: string | null;
+  outcome: 'applied' | 'conflict' | 'rejected-signed';
+  source: 'phone' | 'admin' | 'admin-tool';
+  scorer?: string | null;
+  scorerPlayer?: (string | Player) | null;
+  deviceId?: string | null;
+  changedAt: string;
+  resolved?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }

@@ -18,7 +18,8 @@ import {
   getUnsyncedHoles,
   queueHoleUpdate,
 } from "@/lib/scoring/offline-db";
-import { useOfflineSync } from "@/hooks/use-offline-sync";
+import { useOfflineSync, type SyncNotice } from "@/hooks/use-offline-sync";
+import { getDeviceId } from "@/lib/scoring/device-id";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 
 export interface ScoringGroupData {
@@ -33,6 +34,10 @@ export interface ScoringGroupData {
     playerName: string;
     scorecardId: string;
     holes: { strokes?: number; noReturn: boolean }[];
+    /** Set once the card is confirmed; the play page leaves signed cards out of the scoring screen. */
+    signedAt?: string;
+    signedBy?: string;
+    withdrawn?: boolean;
   }[];
 }
 
@@ -70,9 +75,12 @@ function PlayerName({ name, className }: { name: string; className?: string }) {
 export function ScoringApp({
   group,
   canSwitchGroup = false,
+  startOnReview = false,
 }: {
   group: ScoringGroupData;
   canSwitchGroup?: boolean;
+  /** Every hole is in but the card isn't confirmed yet: open on the final review, where it's confirmed. */
+  startOnReview?: boolean;
 }) {
   const [holesState, setHolesState] = useState<HolesState>(() =>
     Object.fromEntries(group.players.map((p) => [p.scorecardId, [...p.holes]])),
@@ -80,9 +88,60 @@ export function ScoringApp({
   const [currentHole, setCurrentHole] = useState(() =>
     firstUnplayedHole(group.players),
   );
-  const [view, setView] = useState<View>("entry");
+  const [view, setView] = useState<View>(startOnReview ? "final-review" : "entry");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const { pendingCount, syncing, sessionExpired, syncNow } = useOfflineSync();
+  const { pendingCount, syncing, sessionExpired, syncNow, notices, dismissNotices } = useOfflineSync();
+  const [signing, setSigning] = useState(false);
+  const [signError, setSignError] = useState<string | null>(null);
+
+  // A score the server refused because someone else's was already saved: show the saved one, so
+  // the screen matches the leaderboard. Typing over it afterwards is a deliberate correction.
+  // Done while rendering, as with aimedHole below, so it lands once per new batch of notices.
+  const [shownNotices, setShownNotices] = useState(notices);
+  if (shownNotices !== notices) {
+    setShownNotices(notices);
+    const conflicts = notices.filter((n) => n.kind === "conflict" && n.saved && !shownNotices.includes(n));
+    if (conflicts.length > 0) {
+      setHolesState((prev) => {
+        const next: HolesState = { ...prev };
+        for (const c of conflicts) {
+          if (!next[c.scorecardId]) continue;
+          const holes = [...next[c.scorecardId]];
+          holes[c.holeNumber - 1] = { strokes: c.saved!.strokes ?? undefined, noReturn: c.saved!.noReturn };
+          next[c.scorecardId] = holes;
+        }
+        return next;
+      });
+    }
+  }
+
+  /**
+   * Confirms every card on this screen. The server checks each one is complete and stamps it
+   * signed; from then on the phone can't change it. Only once everything has synced, so a card is
+   * never signed with a score the server hasn't seen.
+   */
+  async function confirmCards() {
+    setSigning(true);
+    setSignError(null);
+    try {
+      const res = await fetch("/api/scoring/sign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scorecardIds: group.players.map((p) => p.scorecardId), deviceId: getDeviceId() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSignError(body.error ?? "Couldn't confirm the card. Try again.");
+        return;
+      }
+      // A hard reload: the server now shows the signed card instead of the entry screen.
+      window.location.reload();
+    } catch {
+      setSignError("No signal. Try again in a moment.");
+    } finally {
+      setSigning(false);
+    }
+  }
   useWakeLock(true);
   // Which player the keypad is aimed at, and any half-typed number. digitBuffer only ever holds
   // "1": a leading 1 is the one digit that might still become 10-19, so the keypad waits on it
@@ -148,10 +207,12 @@ export function ScoringApp({
   /**
    * Drops queued holes the server no longer agrees with.
    *
-   * A synced entry is not inert once a score has been cleared in the admin: queueHoleUpdate skips
-   * anything already synced with the same value, so re-entering that exact score would never be
-   * sent. Forgetting the entry restores a clean slate for that hole. Read-only as far as React is
-   * concerned -- it touches IndexedDB and nothing else, so it cannot disturb entry.
+   * A synced entry is not inert once a score has been cleared or changed in the admin:
+   * queueHoleUpdate skips anything already synced with the same value, so re-entering that exact
+   * score would never be sent, and it would also be the base for the next change, so that change
+   * would be flagged as a clash with the admin's. Forgetting the entry restores a clean slate for
+   * that hole, with the server's score as its base. Read-only as far as React is concerned -- it
+   * touches IndexedDB and nothing else, so it cannot disturb entry.
    */
   useEffect(() => {
     (async () => {
@@ -164,10 +225,8 @@ export function ScoringApp({
           if (!h.synced) return false;
           const serverHole = byCard.get(h.scorecardId)?.[h.holeNumber - 1];
           if (!serverHole) return false;
-          const serverEmpty =
-            (serverHole.strokes === undefined || serverHole.strokes === null) &&
-            !serverHole.noReturn;
-          return serverEmpty;
+          const serverNR = Boolean(serverHole.noReturn);
+          return serverNR !== h.noReturn || (!serverNR && (serverHole.strokes ?? undefined) !== (h.strokes ?? undefined));
         })
         .map((h) => `${h.scorecardId}:${h.holeNumber}`);
       if (stale.length > 0) await forgetHoles(stale);
@@ -206,12 +265,16 @@ export function ScoringApp({
   async function saveCurrentHoleInner() {
     for (const p of group.players) {
       const hole = holesState[p.scorecardId][currentHole - 1];
-      await queueHoleUpdate({
-        scorecardId: p.scorecardId,
-        holeNumber: currentHole,
-        strokes: hole?.noReturn ? undefined : hole?.strokes,
-        noReturn: hole?.noReturn ?? false,
-      });
+      await queueHoleUpdate(
+        {
+          scorecardId: p.scorecardId,
+          holeNumber: currentHole,
+          strokes: hole?.noReturn ? undefined : hole?.strokes,
+          noReturn: hole?.noReturn ?? false,
+        },
+        // What the server held when this page loaded -- the base for the conflict check.
+        p.holes[currentHole - 1],
+      );
     }
     // Best-effort immediate sync -- but advance regardless of whether it actually reaches the
     // server. The whole point of the local queue is that a scorer's progress is never gated on
@@ -535,16 +598,34 @@ export function ScoringApp({
                 Round incomplete
               </Button>
             ) : (
-              <Button
-                asChild
-                variant="accent"
-                size="lg"
-                className="w-full uppercase tracking-wide"
-              >
-                <Link href="/score/leaderboard">
-                  Confirm &amp; View Leaderboard
-                </Link>
-              </Button>
+              <>
+                <NoticeBanner notices={notices} players={group.players} onDismiss={dismissNotices} />
+                {signError ? (
+                  <p className="text-center text-sm text-accent">{signError}</p>
+                ) : (
+                  <p className="text-center text-sm text-primary-foreground/70">
+                    Check Out, In and Total. Once confirmed, only the organiser can change{" "}
+                    {group.players.length === 1 ? "this card" : "these cards"}.
+                  </p>
+                )}
+                {/* Only once every score has reached the server: a card is never signed with a
+                 * score still sitting on the phone. */}
+                <Button
+                  variant="accent"
+                  size="lg"
+                  disabled={signing || pendingCount > 0 || syncing}
+                  className="w-full uppercase tracking-wide disabled:opacity-50"
+                  onClick={confirmCards}
+                >
+                  {signing
+                    ? "Confirming…"
+                    : pendingCount > 0 || syncing
+                      ? "Waiting for signal…"
+                      : group.players.length === 1
+                        ? "Confirm card"
+                        : "Confirm cards"}
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -589,6 +670,8 @@ export function ScoringApp({
           </div>
         </div>
       </header>
+
+      <NoticeBanner notices={notices} players={group.players} onDismiss={dismissNotices} />
 
       {/* Player rows: compact, because the keypad below does the typing. Tapping a row aims the
        * keypad at that player -- the highlighted row is the one being scored. */}
@@ -682,6 +765,44 @@ export function ScoringApp({
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Explains a score the server wouldn't take. Never blocks entry: one tap clears it. The organiser
+ * sees the same thing in Score Changes.
+ */
+function NoticeBanner({
+  notices,
+  players,
+  onDismiss,
+}: {
+  notices: SyncNotice[];
+  players: ScoringGroupData["players"];
+  onDismiss: () => void;
+}) {
+  if (notices.length === 0) return null;
+  const surname = (scorecardId: string) => {
+    const player = players.find((p) => p.scorecardId === scorecardId);
+    return player ? splitSurnameFirst(player.playerName).surname : "A player";
+  };
+  const score = (v: { strokes?: number | null; noReturn: boolean } | undefined) =>
+    v?.noReturn ? "NR" : v?.strokes == null ? "blank" : String(v.strokes);
+  return (
+    <button
+      type="button"
+      onClick={onDismiss}
+      className="flex shrink-0 flex-col gap-1 rounded-lg border border-accent bg-accent/15 p-3 text-left text-sm"
+    >
+      {notices.slice(-3).map((n) => (
+        <span key={`${n.kind}:${n.scorecardId}:${n.holeNumber}`}>
+          {n.kind === "conflict"
+            ? `${surname(n.scorecardId)}, hole ${n.holeNumber}: another phone already saved ${score(n.saved)}, so your ${score(n.refused)} wasn't saved. The organiser will check. Type over it to change it.`
+            : `${surname(n.scorecardId)}'s card is signed, so hole ${n.holeNumber} wasn't changed. Ask the organiser.`}
+        </span>
+      ))}
+      <span className="font-semibold uppercase tracking-wide text-primary-foreground/70">Tap to dismiss</span>
+    </button>
   );
 }
 

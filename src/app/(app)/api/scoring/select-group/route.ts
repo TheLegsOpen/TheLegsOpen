@@ -43,5 +43,7 @@ export async function POST(request: NextRequest) {
   }
 
   // viaAdmin: this is the admin picker, the one entry point that may switch group.
-  return issueGroupSessionResponse(round, group, championshipId ? String(championshipId) : undefined, true);
+  // The admin's email is the "who" in the score-change log, so an admin is never asked "Who's scoring?".
+  const adminName = typeof (user as { email?: unknown }).email === "string" ? (user as { email: string }).email : "Admin";
+  return issueGroupSessionResponse(round, group, championshipId ? String(championshipId) : undefined, true, adminName);
 }

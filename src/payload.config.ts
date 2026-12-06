@@ -34,6 +34,7 @@ import { LegalPages } from "./collections/LegalPages";
 import { Scorecards } from "./collections/Scorecards";
 import { LiveBlogPosts } from "./collections/LiveBlogPosts";
 import { LiveBlogTriggerLog } from "./collections/LiveBlogTriggerLog";
+import { ScoreChanges } from "./collections/ScoreChanges";
 import { HomepageSettings } from "./globals/HomepageSettings";
 import { CookieBannerSettings } from "./globals/CookieBannerSettings";
 import { LiveBlogConfig } from "./globals/LiveBlogConfig";
@@ -180,6 +181,8 @@ export default buildConfig({
     Scorecards,
     LiveBlogPosts,
     LiveBlogTriggerLog,
+    // lockDocuments: false, so unlike the others it has no column on payload_locked_documents_rels.
+    ScoreChanges,
   ],
   globals: [
     HomepageSettings,

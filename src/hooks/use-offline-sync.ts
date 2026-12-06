@@ -2,13 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { forgetHoles, getUnsyncedHoles, markHolesSynced } from "@/lib/scoring/offline-db";
+import { adoptServerScores, forgetHoles, getUnsyncedHoles, markHolesSynced } from "@/lib/scoring/offline-db";
+import { getDeviceId } from "@/lib/scoring/device-id";
+// SESSION_REJECTION: the session no longer checks out, so the hole stays queued for after the
+// scorer logs back in. Anything else saveScores rejects is a permanent refusal, not a retryable one.
+import { SESSION_REJECTION, SIGNED_REJECTION } from "@/app/(app)/api/scoring/save/save-logic";
 
 const POLL_INTERVAL_MS = 15_000;
 
-/** Matches the reason saveScores sends when the group's session no longer checks out. Anything else
- * it rejects is a permanent refusal, not a retryable one. */
-const SESSION_REJECTION = "session no longer valid -- log in again";
+/** A hole the server would not take from this phone, for the scoring screen to explain. */
+export interface SyncNotice {
+  scorecardId: string;
+  holeNumber: number;
+  /** conflict: someone else's score is saved and was kept. signed: the card is confirmed. */
+  kind: "conflict" | "signed";
+  /** The score the server kept (conflict only). */
+  saved?: { strokes: number | null; noReturn: boolean };
+  /** The score this phone tried to save. */
+  refused: { strokes?: number; noReturn: boolean };
+}
 
 /**
  * Holes per request when flushing a backlog.
@@ -28,6 +40,8 @@ const SYNC_CHUNK_SIZE = 8;
 interface SaveResponse {
   applied: { scorecardId: string; holeNumber: number }[];
   rejected: { scorecardId: string; holeNumber: number; reason: string }[];
+  /** Absent from a server still running the code from before conflicts were checked. */
+  conflicts?: { scorecardId: string; holeNumber: number; saved: { strokes: number | null; noReturn: boolean } }[];
 }
 
 /**
@@ -41,6 +55,8 @@ export function useOfflineSync() {
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [notices, setNotices] = useState<SyncNotice[]>([]);
+  const dismissNotices = useCallback(() => setNotices([]), []);
   const syncingRef = useRef(false);
 
   const refreshPendingCount = useCallback(async () => {
@@ -65,7 +81,15 @@ export function useOfflineSync() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            updates: chunk.map((h) => ({ scorecardId: h.scorecardId, holeNumber: h.holeNumber, strokes: h.strokes, noReturn: h.noReturn })),
+            deviceId: getDeviceId(),
+            updates: chunk.map((h) => ({
+              scorecardId: h.scorecardId,
+              holeNumber: h.holeNumber,
+              strokes: h.strokes,
+              noReturn: h.noReturn,
+              base: h.base,
+              enteredAt: h.enteredAt,
+            })),
           }),
         });
 
@@ -81,6 +105,22 @@ export function useOfflineSync() {
 
         const body = (await res.json()) as SaveResponse;
         await markHolesSynced(body.applied.map((a) => `${a.scorecardId}:${a.holeNumber}`));
+
+        // Someone else's score was kept. The phone takes it on, and the scoring screen says so.
+        const conflicts = body.conflicts ?? [];
+        await adoptServerScores(conflicts.map((c) => ({ key: `${c.scorecardId}:${c.holeNumber}`, saved: c.saved })));
+        const byKey = new Map(chunk.map((h) => [`${h.scorecardId}:${h.holeNumber}`, h]));
+        const refusedValue = (scorecardId: string, holeNumber: number) => {
+          const h = byKey.get(`${scorecardId}:${holeNumber}`);
+          return { strokes: h?.strokes, noReturn: Boolean(h?.noReturn) };
+        };
+        const newNotices: SyncNotice[] = [
+          ...conflicts.map((c) => ({ ...c, kind: "conflict" as const, refused: refusedValue(c.scorecardId, c.holeNumber) })),
+          ...body.rejected
+            .filter((r) => r.reason === SIGNED_REJECTION)
+            .map((r) => ({ scorecardId: r.scorecardId, holeNumber: r.holeNumber, kind: "signed" as const, refused: refusedValue(r.scorecardId, r.holeNumber) })),
+        ];
+        if (newNotices.length > 0) setNotices((prev) => [...prev, ...newNotices]);
 
         // A hole the server says does not belong to this group is never going to be accepted:
         // typically one left over from a previous round on a phone now signed in to a different
@@ -134,5 +174,5 @@ export function useOfflineSync() {
     };
   }, [sync, refreshPendingCount]);
 
-  return { pendingCount, syncing, sessionExpired, syncNow: sync };
+  return { pendingCount, syncing, sessionExpired, syncNow: sync, notices, dismissNotices };
 }

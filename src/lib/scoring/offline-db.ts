@@ -28,6 +28,26 @@ export interface PendingHole {
   noReturn: boolean;
   updatedAt: number;
   synced: boolean;
+  /**
+   * What the server held for this hole before this phone changed it -- sent with the save, so the
+   * server can tell a correction from a clash with another phone (see save-logic.ts). Undefined on
+   * a row queued before this existed, which the server then saves without checking.
+   */
+  base?: { strokes: number | null; noReturn: boolean } | null;
+  /** When the score was first typed in, kept across edits until it syncs. Times a hole that synced late. */
+  enteredAt?: number;
+}
+
+export type HoleScore = { strokes?: number | null; noReturn?: boolean };
+
+function asBase(value: HoleScore | undefined | null): { strokes: number | null; noReturn: boolean } {
+  return { strokes: value?.noReturn ? null : (value?.strokes ?? null), noReturn: Boolean(value?.noReturn) };
+}
+
+function sameScore(a: HoleScore | undefined | null, b: HoleScore | undefined | null): boolean {
+  const x = asBase(a);
+  const y = asBase(b);
+  return x.noReturn === y.noReturn && (x.noReturn || x.strokes === y.strokes);
 }
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
@@ -55,20 +75,39 @@ function holeKey(scorecardId: string, holeNumber: number): string {
   return `${scorecardId}:${holeNumber}`;
 }
 
-export async function queueHoleUpdate(update: { scorecardId: string; holeNumber: number; strokes?: number; noReturn: boolean }): Promise<void> {
+/**
+ * `server` is what the server held for this hole when the page loaded. It becomes the hole's base
+ * the first time this phone touches it; after that the base is this phone's own last synced value.
+ */
+export async function queueHoleUpdate(
+  update: { scorecardId: string; holeNumber: number; strokes?: number; noReturn: boolean },
+  server?: HoleScore,
+): Promise<void> {
   const db = await getDb();
   const key = holeKey(update.scorecardId, update.holeNumber);
-  const existing = await db.get(HOLES_STORE, key);
+  const existing = (await db.get(HOLES_STORE, key)) as PendingHole | undefined;
+  const now = Date.now();
+  if (!existing) {
+    // Never touched by this phone, and already what the server holds: nothing to send. Saving a
+    // hole sends every player on it, so this is most of them once another phone is scoring too.
+    if (server && sameScore(server, update)) return;
+    await db.put(HOLES_STORE, { ...update, key, updatedAt: now, synced: false, base: server ? asBase(server) : undefined, enteredAt: now } satisfies PendingHole);
+    return;
+  }
   // Re-marking an already-synced hole as unsynced re-sends it to the server, which re-fires
   // Scorecards' afterChange hook (generateLiveBlogPosts included) as if it were a brand new score
   // -- observed live: a duplicated "Save & Next Hole" call (double-tap, a re-mount picking the
   // hole back up, patchy signal prompting a retry) produced two live-blog posts for the same
   // real event. If the value genuinely hasn't changed since the last sync, there's nothing new to
   // send, so this is a no-op rather than requeuing identical data.
-  if (existing?.synced && existing.strokes === update.strokes && existing.noReturn === update.noReturn) {
+  if (existing.synced && existing.strokes === update.strokes && existing.noReturn === update.noReturn) {
     return;
   }
-  await db.put(HOLES_STORE, { ...update, key, updatedAt: Date.now(), synced: false } satisfies PendingHole);
+  // A synced row is what the server holds as far as this phone knows, so it is the new base. An
+  // unsynced row is still waiting to replace its original base, so that base stays.
+  const base = existing.synced ? asBase(existing) : existing.base;
+  const enteredAt = existing.synced ? now : (existing.enteredAt ?? now);
+  await db.put(HOLES_STORE, { ...update, key, updatedAt: now, synced: false, base, enteredAt } satisfies PendingHole);
 }
 
 export async function getAllHoles(): Promise<PendingHole[]> {
@@ -103,6 +142,23 @@ export async function markHolesSynced(keys: string[]): Promise<void> {
   for (const key of keys) {
     const existing = await tx.store.get(key);
     if (existing) await tx.store.put({ ...existing, synced: true });
+  }
+  await tx.done;
+}
+
+/**
+ * The server kept a different score (another phone's, or an admin's) and refused this phone's.
+ * The row takes the server's score and counts as synced, so it isn't sent again and again; typing
+ * a new score over it afterwards is a deliberate correction, sent with the server's score as base.
+ */
+export async function adoptServerScores(conflicts: { key: string; saved: { strokes: number | null; noReturn: boolean } }[]): Promise<void> {
+  if (conflicts.length === 0) return;
+  const db = await getDb();
+  const tx = db.transaction(HOLES_STORE, "readwrite");
+  for (const { key, saved } of conflicts) {
+    const existing = (await tx.store.get(key)) as PendingHole | undefined;
+    if (!existing) continue;
+    await tx.store.put({ ...existing, strokes: saved.strokes ?? undefined, noReturn: saved.noReturn, synced: true, base: saved } satisfies PendingHole);
   }
   await tx.done;
 }

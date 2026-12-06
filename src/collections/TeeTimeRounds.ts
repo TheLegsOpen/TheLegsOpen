@@ -66,6 +66,20 @@ export const TeeTimeRounds: CollectionConfig = {
       },
     },
     {
+      name: "scoringMode",
+      label: "Scoring",
+      type: "select",
+      defaultValue: "group",
+      options: [
+        { label: "One scorer per group", value: "group" },
+        { label: "Each player marked by a partner", value: "marker" },
+      ],
+      admin: {
+        description:
+          "How the on-course scoring app works for this round. One scorer per group: whoever signs in with the group's PIN scores everyone in it. Each player marked by a partner: everyone signs in with the same group PIN, says who they are, and marks one other player's card -- the app suggests partners (1st with 2nd, 3rd with 4th; a three-ball goes round in a circle).",
+      },
+    },
+    {
       name: "groups",
       type: "array",
       labels: { singular: "Group", plural: "Groups" },

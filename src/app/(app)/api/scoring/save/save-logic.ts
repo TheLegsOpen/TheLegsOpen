@@ -1,17 +1,19 @@
 import type { ScoringSessionPayload } from "@/lib/scoring-session";
+import { buildChangeRow, holeValue, sameHoleValue, type HoleValue, type ScoreActor } from "@/lib/scoring/score-changes";
 
 /**
  * The actual write logic behind /api/scoring/save, pulled out of the route handler so it's
  * directly testable against the fake-payload harness (src/lib/live-blog/__fixtures__/fake-payload.ts)
- * without needing a real Payload instance. Structurally typed against just the three Local API
- * methods it actually calls, loosely enough that both the real `payload` and the fake one satisfy
- * it -- Payload's own generated per-collection generics aren't worth fighting here.
+ * without needing a real Payload instance. Structurally typed against just the Local API methods it
+ * actually calls, loosely enough that both the real `payload` and the fake one satisfy it --
+ * Payload's own generated per-collection generics aren't worth fighting here.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface ScoringPayloadClient {
   findByID: (args: { collection: string; id: string }) => Promise<Record<string, unknown>>;
   find: (args: { collection: string; where?: unknown; limit?: number }) => Promise<{ docs: Record<string, unknown>[] }>;
-  update: (args: { collection: string; id: string; data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+  update: (args: { collection: string; id: string; data: Record<string, unknown>; context?: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+  create: (args: { collection: string; data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
 }
 
 export interface HoleUpdateInput {
@@ -19,12 +21,28 @@ export interface HoleUpdateInput {
   holeNumber: number;
   strokes?: number;
   noReturn?: boolean;
+  /**
+   * What the phone believed the server held for this hole when the scorer changed it. Undefined
+   * from a phone still running the app from before this existed: those saves skip the conflict
+   * check and behave exactly as they always did.
+   */
+  base?: { strokes?: number | null; noReturn?: boolean } | null;
+  /** When the score was typed in on the phone (ms since epoch). Times a hole that reached the server late. */
+  enteredAt?: number;
 }
 
 export interface SaveScoresResult {
   applied: { scorecardId: string; holeNumber: number; holesCompleted?: number }[];
   rejected: { scorecardId: string; holeNumber: number; reason: string }[];
+  /** Holes not saved because the server already holds a different score from someone else. `saved` is that score. */
+  conflicts: { scorecardId: string; holeNumber: number; saved: HoleValue }[];
 }
+
+export const SESSION_REJECTION = "session no longer valid -- log in again";
+export const SIGNED_REJECTION = "card signed -- ask the organiser";
+
+/** How far back a phone's entry time is believed. Beyond this, or in the future, the sync time is used instead. */
+const MAX_ENTRY_AGE_MS = 12 * 60 * 60 * 1000;
 
 interface Group {
   id?: string | null;
@@ -33,40 +51,85 @@ interface Group {
 }
 
 /**
+ * The phone's entry time, if it is believable: not in the future (allowing a minute of clock
+ * drift) and no more than 12 hours old, so a phone with a wrong clock can't move a hole to
+ * another day.
+ */
+export function believableEntryTime(enteredAt: number | undefined, now = Date.now()): string | undefined {
+  if (typeof enteredAt !== "number" || !Number.isFinite(enteredAt)) return undefined;
+  if (enteredAt > now + 60_000 || now - enteredAt > MAX_ENTRY_AGE_MS) return undefined;
+  return new Date(Math.min(enteredAt, now)).toISOString();
+}
+
+/**
  * Re-derives which scorecards this session is allowed to touch fresh from the database on every
  * call -- never trusts the client-supplied scorecardId alone. The session token itself carries no
- * player/scorecard IDs (see scoring-session.ts), only the group's identity, specifically so a
- * stolen or guessed token can never be replayed against a different group's scores, and so an
- * admin correcting a group's player list takes effect on the very next save with no re-login
- * needed.
+ * scorecard IDs (see scoring-session.ts), only the group's identity, specifically so a stolen or
+ * guessed token can never be replayed against a different group's scores, and so an admin
+ * correcting a group's player list takes effect on the very next save with no re-login needed.
+ * A marker's session is narrowed to the one player they mark.
  */
-export async function saveScores(payload: ScoringPayloadClient, session: ScoringSessionPayload, updates: HoleUpdateInput[]): Promise<SaveScoresResult> {
-  const result: SaveScoresResult = { applied: [], rejected: [] };
-  if (updates.length === 0) return result;
-
+export async function loadSessionScorecards(payload: ScoringPayloadClient, session: ScoringSessionPayload) {
   const round = await payload.findByID({ collection: "tee-time-rounds", id: session.teeTimeRoundId }).catch(() => undefined);
   const group = ((round?.groups as Group[] | undefined) ?? []).find((g) => String(g.id) === session.groupId);
+  if (!round || !group || (group.pinVersion ?? 1) !== session.pinVersion) return undefined;
 
-  if (!group || (group.pinVersion ?? 1) !== session.pinVersion) {
-    for (const u of updates) result.rejected.push({ scorecardId: u.scorecardId, holeNumber: u.holeNumber, reason: "session no longer valid -- log in again" });
-    return result;
+  let playerIds = (group.players ?? []).map((p) => String(typeof p === "object" ? p.id : p));
+  // An admin picking the group scores all of it, whatever the round's mode.
+  const markerRound = round.scoringMode === "marker" && !session.viaAdmin;
+  if (markerRound) {
+    // A marker who hasn't yet said whose card they mark can't save anything. Treated like an
+    // expired session, so a phone keeps the scores queued rather than throwing them away.
+    if (!session.markedPlayerId || !playerIds.includes(session.markedPlayerId)) return undefined;
+    playerIds = [session.markedPlayerId];
   }
-
-  const playerIds = new Set((group.players ?? []).map((p) => String(typeof p === "object" ? p.id : p)));
 
   // Scoped by the round's own type, not by whether the session carries a championshipId. A
   // Practice round normally does have a championship set -- that is how it is filed under a year --
   // and trusting that field sent Friday's scores into Saturday's championship scorecards.
   // Re-checked here as well as at login so an already-issued session cannot do it either.
-  const isChampionshipRound = round?.round === "Championship";
+  const isChampionshipRound = round.round === "Championship";
   const scorecards = await payload.find({
     collection: "scorecards",
     where: isChampionshipRound && session.championshipId
-      ? { and: [{ championship: { equals: session.championshipId } }, { player: { in: Array.from(playerIds) } }] }
-      : { and: [{ teeTimeRound: { equals: session.teeTimeRoundId } }, { player: { in: Array.from(playerIds) } }] },
-    limit: playerIds.size + 5,
+      ? { and: [{ championship: { equals: session.championshipId } }, { player: { in: playerIds } }] }
+      : { and: [{ teeTimeRound: { equals: session.teeTimeRoundId } }, { player: { in: playerIds } }] },
+    limit: playerIds.length + 5,
   });
-  const scorecardById = new Map(scorecards.docs.map((doc) => [String(doc.id), doc]));
+  return { round, group, scorecards: scorecards.docs };
+}
+
+/** Who this session is, for the score-change log. */
+export function sessionActor(session: ScoringSessionPayload, deviceId?: string): ScoreActor {
+  return { source: "phone", name: session.scorerName, playerId: session.scorerPlayerId, deviceId };
+}
+
+export async function saveScores(
+  payload: ScoringPayloadClient,
+  session: ScoringSessionPayload,
+  updates: HoleUpdateInput[],
+  deviceId?: string,
+): Promise<SaveScoresResult> {
+  const result: SaveScoresResult = { applied: [], rejected: [], conflicts: [] };
+  if (updates.length === 0) return result;
+
+  const loaded = await loadSessionScorecards(payload, session);
+  if (!loaded) {
+    for (const u of updates) result.rejected.push({ scorecardId: u.scorecardId, holeNumber: u.holeNumber, reason: SESSION_REJECTION });
+    return result;
+  }
+  const scorecardById = new Map(loaded.scorecards.map((doc) => [String(doc.id), doc]));
+  const actor = sessionActor(session, deviceId);
+
+  /** A refused change is still logged, so the organiser sees it. Never allowed to fail the save. */
+  async function logRefused(card: Record<string, unknown>, holeNumber: number, before: HoleValue, after: HoleValue, outcome: "conflict" | "rejected-signed") {
+    try {
+      const row = buildChangeRow(card as { id: string }, { holeNumber, before, after }, outcome, "phone", actor);
+      await payload.create({ collection: "score-changes", data: row as unknown as Record<string, unknown> });
+    } catch {
+      // The log is a record, not a gate.
+    }
+  }
 
   for (const update of updates) {
     const card = scorecardById.get(update.scorecardId);
@@ -77,6 +140,32 @@ export async function saveScores(payload: ScoringPayloadClient, session: Scoring
 
     const holes = [...((card.holes as Record<string, unknown>[] | undefined) ?? [])];
     const index = update.holeNumber - 1;
+    const stored = holeValue(holes[index] as { strokes?: number | null; noReturn?: boolean | null } | undefined);
+    const incoming = holeValue({ strokes: update.strokes ?? null, noReturn: Boolean(update.noReturn) });
+
+    // Already there: a retry, or a second phone agreeing. Nothing to write, and nothing to narrate.
+    if (sameHoleValue(stored, incoming)) {
+      result.applied.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, holesCompleted: card.holesCompleted as number | undefined });
+      continue;
+    }
+
+    // A confirmed card belongs to the organiser now.
+    if (card.signedAt) {
+      await logRefused(card, update.holeNumber, stored, incoming, "rejected-signed");
+      result.rejected.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, reason: SIGNED_REJECTION });
+      continue;
+    }
+
+    // Someone else -- another phone, or an admin -- changed this hole after this phone last knew
+    // it. Keep what's saved and flag it, rather than let a late sync quietly write over it.
+    if (update.base !== undefined && !sameHoleValue(stored, holeValue(update.base))) {
+      await logRefused(card, update.holeNumber, stored, incoming, "conflict");
+      result.conflicts.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, saved: stored });
+      continue;
+    }
+
+    const wasBlank = stored.strokes == null && !stored.noReturn;
+    const enteredAt = wasBlank ? believableEntryTime(update.enteredAt) : undefined;
     holes[index] = {
       ...(holes[index] ?? {}),
       holeNumber: update.holeNumber,
@@ -84,14 +173,18 @@ export async function saveScores(payload: ScoringPayloadClient, session: Scoring
       // was there, so clearing a score left the old one in the database while the phone showed it
       // gone -- and JSON.stringify drops an undefined key entirely on the way here, so a cleared
       // hole arrives with no strokes key at all. null is what actually empties it.
-      strokes: update.noReturn ? null : (update.strokes ?? null),
-      noReturn: Boolean(update.noReturn),
+      strokes: incoming.strokes,
+      noReturn: incoming.noReturn,
+      // A hole entered with no signal reaches the server late. Its first-entered stamp (see
+      // Scorecards' beforeValidate, which keeps a stamp it is handed) should say when it was
+      // played, not when the phone found signal, or the leaderboard replay drags it forwards.
+      ...(enteredAt ? { recordedAt: enteredAt } : {}),
     };
 
     // Deliberately no context.suppressLiveBlog -- the opposite of admin-scoring/save's bulk
     // backfill tool. On-course entry is real-time play, so generateLiveBlogPosts (Scorecards'
     // own afterChange hook) must fire exactly as it would for an admin typing a score in live.
-    const updated = await payload.update({ collection: "scorecards", id: update.scorecardId, data: { holes } });
+    const updated = await payload.update({ collection: "scorecards", id: update.scorecardId, data: { holes }, context: { scoreActor: actor } });
 
     // Fold the result back into the cached card. Every update rewrites the WHOLE holes array, and
     // the cards are fetched once before this loop -- so without this, a second update for the same
@@ -100,6 +193,7 @@ export async function saveScores(payload: ScoringPayloadClient, session: Scoring
     // who loses signal for a few holes would have had all but the last of them thrown away on
     // reconnect, with the request still returning 200.
     (card as Record<string, unknown>).holes = (updated.holes as unknown) ?? holes;
+    (card as Record<string, unknown>).holesCompleted = updated.holesCompleted;
 
     result.applied.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, holesCompleted: updated.holesCompleted as number | undefined });
   }

@@ -40,6 +40,18 @@ describe("issueScoringSession / verifyScoringSession", () => {
     expect(verified).toEqual(SAMPLE_PAYLOAD);
   });
 
+  it("keeps viaAdmin and the scorer's identity -- viaAdmin was once dropped, hiding the admin's Switch link", async () => {
+    const full: ScoringSessionPayload = {
+      ...SAMPLE_PAYLOAD,
+      viaAdmin: true,
+      scorerName: "Mark Alston",
+      scorerPlayerId: "26",
+      markedPlayerId: "24",
+    };
+    const token = await issueScoringSession(full, new Date(Date.now() + 60_000));
+    expect(await verifyScoringSession(token)).toEqual(full);
+  });
+
   it("returns null for an expired token", async () => {
     const token = await issueScoringSession(SAMPLE_PAYLOAD, new Date(Date.now() - 1000));
     expect(await verifyScoringSession(token)).toBeNull();

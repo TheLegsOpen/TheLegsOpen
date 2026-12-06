@@ -4,6 +4,7 @@ import { revalidateScorecards } from "@/lib/revalidate";
 import { computeScorecardTotals } from "@/lib/scoring";
 import { generateLiveBlogPosts } from "@/lib/live-blog/generate";
 import { syncChampionshipStatsAfterScoreChange } from "@/lib/data/championship-stats";
+import { recordScoreChanges } from "@/lib/scoring/record-score-changes";
 import type { Venue, Player, Championship, TeeTimeRound } from "@/payload-types";
 
 /** From this championship onwards a hole carries a real recordedAt; before it, the round is timed from its tee sheet (see round-timeline.ts). */
@@ -164,6 +165,34 @@ export const Scorecards: CollectionConfig = {
           "The player left the course without finishing — injury, illness or similar. Unlike a no return, this is not a scoring decision, so it applies to every competition including Stableford, and sorts below the no returns rather than among them. Set by hand; nothing infers it, because a withdrawal and a card full of pick-ups look identical in the hole data.",
       },
     },
+    // Sign-off. Set by /api/scoring/sign when the scorer confirms the finished card on the phone;
+    // from then on the phone can't change it and only an admin can. Clearing Signed reopens the card
+    // to the phone.
+    {
+      name: "signedAt",
+      label: "Signed",
+      type: "date",
+      admin: {
+        position: "sidebar",
+        date: { pickerAppearance: "dayAndTime", displayFormat: "dd/MM/yyyy HH:mm" },
+        description: "When the card was confirmed on the phone. Once set, phones can no longer change this card. Clear it to let the scorer edit again.",
+      },
+    },
+    { name: "signedBy", label: "Signed by", type: "text", admin: { position: "sidebar", readOnly: true } },
+    { name: "signedByPlayer", type: "relationship", relationTo: "players", admin: { position: "sidebar", readOnly: true, hidden: true } },
+    { name: "signedDevice", type: "text", admin: { position: "sidebar", readOnly: true, hidden: true } },
+    // Marker scoring (a round set to "Each player marked by a partner"): the player marking this card,
+    // claimed from the phone. A second phone can't claim it while it's set.
+    {
+      name: "marker",
+      type: "relationship",
+      relationTo: "players",
+      admin: {
+        position: "sidebar",
+        description: "Marker scoring only: who is marking this card, set from their phone. Clear it to let someone else mark it.",
+      },
+    },
+    { name: "markerDevice", type: "text", admin: { position: "sidebar", readOnly: true, hidden: true } },
   ],
   hooks: {
     beforeValidate: [
@@ -337,7 +366,7 @@ export const Scorecards: CollectionConfig = {
         return data;
       },
     ],
-    afterChange: [generateLiveBlogPosts, syncChampionshipStatsAfterScoreChange, revalidateScorecards],
+    afterChange: [recordScoreChanges, generateLiveBlogPosts, syncChampionshipStatsAfterScoreChange, revalidateScorecards],
     afterDelete: [revalidateScorecards],
   },
 };

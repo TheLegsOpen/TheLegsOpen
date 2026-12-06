@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { _resetForTests, cacheGroup, getCachedGroup, getAllHoles, getUnsyncedHoles, markHolesSynced, queueHoleUpdate } from "./offline-db";
+import { _resetForTests, adoptServerScores, cacheGroup, getCachedGroup, getAllHoles, getUnsyncedHoles, markHolesSynced, queueHoleUpdate } from "./offline-db";
 
 beforeEach(async () => {
   await _resetForTests();
@@ -99,5 +99,38 @@ describe("cacheGroup / getCachedGroup", () => {
 
   it("returns undefined when nothing has been cached yet", async () => {
     expect(await getCachedGroup()).toBeUndefined();
+  });
+});
+
+describe("conflict bookkeeping", () => {
+  it("gives a hole the server's score as its base the first time this phone touches it", async () => {
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 1, strokes: 5, noReturn: false }, { strokes: 4 });
+    const [row] = await getUnsyncedHoles();
+    expect(row.base).toEqual({ strokes: 4, noReturn: false });
+    expect(typeof row.enteredAt).toBe("number");
+  });
+
+  it("sends nothing for a hole the phone never touched that already matches the server", async () => {
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 1, strokes: 4, noReturn: false }, { strokes: 4 });
+    expect(await getAllHoles()).toEqual([]);
+  });
+
+  it("keeps the original base while edits pile up offline, and moves it to the synced value once sent", async () => {
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 1, strokes: 5, noReturn: false }, { strokes: null });
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 1, strokes: 6, noReturn: false }, { strokes: null });
+    expect((await getUnsyncedHoles())[0].base).toEqual({ strokes: null, noReturn: false });
+
+    await markHolesSynced(["sc-1:1"]);
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 1, strokes: 7, noReturn: false }, { strokes: null });
+    expect((await getUnsyncedHoles())[0].base).toEqual({ strokes: 6, noReturn: false });
+  });
+
+  it("adopts the server's score after a conflict, so the refused one isn't re-sent", async () => {
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 7, strokes: 5, noReturn: false }, { strokes: null });
+    await adoptServerScores([{ key: "sc-1:7", saved: { strokes: 4, noReturn: false } }]);
+    expect(await getUnsyncedHoles()).toEqual([]);
+    // Typing the 5 again is now a deliberate correction of the 4.
+    await queueHoleUpdate({ scorecardId: "sc-1", holeNumber: 7, strokes: 5, noReturn: false }, { strokes: null });
+    expect((await getUnsyncedHoles())[0].base).toEqual({ strokes: 4, noReturn: false });
   });
 });

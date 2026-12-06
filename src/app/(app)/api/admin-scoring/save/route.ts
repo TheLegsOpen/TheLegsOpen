@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
+import type { ScoreActor } from "@/lib/scoring/score-changes";
 
 interface GroupUpdate {
   scorecardId: string;
@@ -48,7 +49,11 @@ export async function POST(request: NextRequest) {
         data: { holes },
         // Bulk group saves happen at typing speed, not golf speed -- the live-blog generator
         // would otherwise narrate every intermediate save as if it just happened live.
-        context: { suppressLiveBlog: true },
+        // scoreActor tags these rows in the score-change log, so a backfill can be filtered out.
+        context: {
+          suppressLiveBlog: true,
+          scoreActor: { source: "admin-tool", name: typeof user.email === "string" ? user.email : "Admin" } satisfies ScoreActor,
+        },
       });
       results.push({ id: updated.id, holesCompleted: updated.holesCompleted });
     } catch (err) {
