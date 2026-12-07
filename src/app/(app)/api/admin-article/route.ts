@@ -5,6 +5,7 @@ import configPromise from "@/payload.config";
 import { ARTICLE_CHAMPIONSHIP_TAGS, ARTICLE_SOURCES, findArticleSource } from "@/content/articles";
 import { markdownToLexical, readingTimeMinutes } from "@/lib/articles/markdown-to-lexical";
 import type { Article as PayloadArticle } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Publishes a championship write-up from src/content/articles into the Articles collection.
@@ -52,7 +53,7 @@ export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized -- open this while signed in to the admin" }, { status: 401 });
 
   const slug = request.nextUrl.searchParams.get("slug");

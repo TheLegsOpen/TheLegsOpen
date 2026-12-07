@@ -5,6 +5,7 @@ import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
 import type { TeeTimeRound, Venue } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Preview and download the Instagram tee-time graphics produced by /api/tee-graphic.
@@ -26,7 +27,7 @@ function formatDate(iso: string | null | undefined): string {
 export default async function TeeGraphicsPage({ searchParams }: { searchParams: Promise<{ round?: string }> }) {
   const payload = await getPayload({ config: configPromise });
   const headersList = await getHeaders();
-  const { user } = await payload.auth({ headers: headersList });
+  const { user } = await adminAuth(payload, headersList);
   if (!user) redirect("/admin/login?redirect=/tee-graphics");
 
   const { round: roundParam } = await searchParams;

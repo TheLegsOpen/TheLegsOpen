@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
 import type { ScoreActor } from "@/lib/scoring/score-changes";
+import { adminAuth } from "@/lib/admin-auth";
 
 interface GroupUpdate {
   scorecardId: string;
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `Server init failed: ${err instanceof Error ? err.message : String(err)}` }, { status: 500 });
   }
 
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
 
   if (!user) {
     return NextResponse.json({ error: "Your session has expired — log back into /admin and try again." }, { status: 401 });

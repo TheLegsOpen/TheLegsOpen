@@ -6,6 +6,7 @@ import config from "@/payload.config";
 import { getActiveChampionship, parseTeeTimeMinutes } from "@/lib/data/scorecards";
 import { GroupPicker, type PickableGroup } from "@/components/scoring/group-picker";
 import type { Player } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 // See src/app/(app)/page.tsx for why this route is force-dynamic.
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function ScoreGroupsPage() {
   const payload = await getPayload({ config });
   const headersList = await getHeaders();
-  const { user } = await payload.auth({ headers: headersList });
+  const { user } = await adminAuth(payload, headersList);
   if (!user) redirect("/score/login");
 
   const championship = await getActiveChampionship(payload);

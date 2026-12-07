@@ -4,6 +4,7 @@ import { getPayload } from "payload";
 import config from "@/payload.config";
 import { issueGroupSessionResponse } from "@/lib/scoring-group-session";
 import type { TeeTimeRound } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Lets an already-authenticated Payload admin (see /score/groups) drop straight into scoring a
@@ -12,7 +13,7 @@ import type { TeeTimeRound } from "@/payload-types";
  */
 export async function POST(request: NextRequest) {
   const payload = await getPayload({ config });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) {
     return NextResponse.json({ error: "Your admin session has expired — log in again." }, { status: 401 });
   }

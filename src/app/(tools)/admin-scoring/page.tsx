@@ -6,13 +6,14 @@ import configPromise from "@/payload.config";
 import { getActiveChampionship } from "@/lib/data/scorecards";
 import { GroupScoringBoard, type ScoringGroup, type HoleInfo, type HoleValue } from "@/components/admin-scoring/group-scoring-board";
 import type { Venue, Player, Scorecard } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminScoringPage() {
   const payload = await getPayload({ config: configPromise });
   const headersList = await getHeaders();
-  const { user } = await payload.auth({ headers: headersList });
+  const { user } = await adminAuth(payload, headersList);
 
   if (!user) {
     redirect("/admin/login?redirect=/admin-scoring");

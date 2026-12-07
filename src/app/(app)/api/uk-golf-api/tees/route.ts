@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
 import { getUkGolfCourseDetail } from "@/lib/uk-golf-api";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Replaces the old /scorecard route, which could only ever return the one tee the API picked for
@@ -10,7 +11,7 @@ import { getUkGolfCourseDetail } from "@/lib/uk-golf-api";
  */
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(request.url);

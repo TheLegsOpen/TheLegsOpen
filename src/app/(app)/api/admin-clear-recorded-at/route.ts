@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Strips per-hole recordedAt stamps from championships played before 2027.
@@ -40,7 +41,7 @@ const FIRST_TIMED_YEAR = 2027;
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized -- open this while signed in to the admin" }, { status: 401 });
 
   const yearParam = request.nextUrl.searchParams.get("year");

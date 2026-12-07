@@ -6,6 +6,8 @@ import dns from "dns";
 import path from "path";
 import { attachDatabasePool } from "@vercel/functions";
 import { buildConfig } from "payload";
+import type { CollectionConfig, GlobalConfig } from "payload";
+import { payloadTotp } from "payload-totp";
 import type { Pool } from "pg";
 import { fileURLToPath } from "url";
 import sharp from "sharp";
@@ -21,6 +23,17 @@ import sharp from "sharp";
 // configuration below. This line is kept because preferring IPv4 is correct here regardless, not
 // because it fixed anything.
 dns.setDefaultResultOrder("ipv4first");
+
+/**
+ * Two-factor sign-in (payloadTotp, below) puts its code check in front of every access rule,
+ * and its check refuses anyone not signed in. That would close everything the public reads
+ * through Payload itself -- every photo on the site is served from /api/media/file/... -- so
+ * these keep "read" exactly as written. Writes, and the admin-only reads (users, score changes,
+ * the live-blog trigger log), still need the code.
+ */
+function keepReadPublic<T extends CollectionConfig | GlobalConfig>(entity: T): T {
+  return { ...entity, custom: { ...entity.custom, totp: { disableAccessWrapper: { read: true } } } };
+}
 
 import { Users } from "./collections/Users";
 import { Media } from "./collections/Media";
@@ -184,36 +197,29 @@ export default buildConfig({
    */
   collections: [
     Users,
-    Media,
-    Players,
-    Venues,
-    Articles,
-    ArticleCategories,
-    Championships,
-    TeeTimeRounds,
-    LegalPages,
-    Scorecards,
-    LiveBlogPosts,
+    ...[Media, Players, Venues, Articles, ArticleCategories, Championships, TeeTimeRounds, LegalPages, Scorecards, LiveBlogPosts].map(keepReadPublic),
     LiveBlogTriggerLog,
     // lockDocuments: false, so unlike the others it has no column on payload_locked_documents_rels.
     ScoreChanges,
   ],
   globals: [
-    HomepageSettings,
-    CookieBannerSettings,
-    LiveBlogConfig,
-    SiteTheme,
-    SponsorClock,
-    TournamentStatus,
-    NewsTicker,
-    PageBanners,
-    Sponsors,
-    SocialLinks,
-    ContactPageSettings,
-    MediaPageSettings,
-    CareersPageSettings,
-    SEOSettings,
-    MainMenu,
+    ...[
+      HomepageSettings,
+      CookieBannerSettings,
+      LiveBlogConfig,
+      SiteTheme,
+      SponsorClock,
+      TournamentStatus,
+      NewsTicker,
+      PageBanners,
+      Sponsors,
+      SocialLinks,
+      ContactPageSettings,
+      MediaPageSettings,
+      CareersPageSettings,
+      SEOSettings,
+      MainMenu,
+    ].map(keepReadPublic),
   ],
   editor: lexicalEditor(),
   // Without this, Payload has nowhere to actually deliver account emails (forgot-password
@@ -311,6 +317,15 @@ export default buildConfig({
       // Vercel function, whose request body is capped at 4.5MB -- which stopped any video (and the
       // occasional large photo) being uploaded at all.
       clientUploads: true,
+    }),
+    // Two-factor sign-in for the admin: a code from an authenticator app after the password.
+    // forceSetup makes every admin account set it up at its next sign-in. Has to stay the last
+    // plugin, because it wraps the access of everything registered before it. Lost the phone?
+    // Clearing the account's totp_secret in Supabase (users table) turns it off for that account.
+    payloadTotp({
+      collection: "users",
+      forceSetup: true,
+      totp: { issuer: "The Legs Open" },
     }),
   ],
 });

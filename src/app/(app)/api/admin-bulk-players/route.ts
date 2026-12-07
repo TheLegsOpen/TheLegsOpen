@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
 import { slugify } from "@/lib/utils";
+import { adminAuth } from "@/lib/admin-auth";
 
 interface BulkPlayerRow {
   name: string;
@@ -21,7 +22,7 @@ interface RowResult {
 
 export async function POST(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

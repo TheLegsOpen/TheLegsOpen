@@ -129,12 +129,13 @@ function AdminForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!email.trim() || !password) return;
+    if (!email.trim() || !password || !code.trim()) return;
     setSubmitting(true);
     setError(null);
 
@@ -151,6 +152,21 @@ function AdminForm() {
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { errors?: { message?: string }[] };
         setError(body.errors?.[0]?.message ?? "Email or password wasn't recognised.");
+        setSubmitting(false);
+        return;
+      }
+      // Two-factor sign-in: the password alone doesn't open /score/groups. The admin asks for
+      // the code on a page of its own, which can only send you back into /admin, so it's asked
+      // for here and checked by the plugin's own endpoint, which sets the cookie that counts.
+      const verify = await fetch("/api/verify-totp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: code.trim() }),
+      });
+      const verified = (await verify.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+      if (!verified.ok) {
+        setError(verified.message ?? "That code wasn't accepted. Try the newest one from the app.");
+        setCode("");
         setSubmitting(false);
         return;
       }
@@ -184,6 +200,18 @@ function AdminForm() {
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="admin-code">Code from your authenticator app</Label>
+        <Input
+          id="admin-code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
         />
       </div>
       {error ? (

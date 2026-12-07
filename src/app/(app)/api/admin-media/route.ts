@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 import sharp from "sharp";
 
 import configPromise from "@/payload.config";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Re-encodes PNG photographs in the Media library as JPEG, in place.
@@ -145,7 +146,7 @@ async function findReferences(
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized -- open this while signed in to the admin" }, { status: 401 });
   }

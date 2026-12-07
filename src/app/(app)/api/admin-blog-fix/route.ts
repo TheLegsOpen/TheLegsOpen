@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Corrects or removes a published live-blog post.
@@ -51,7 +52,7 @@ const CORRECTIONS: Correction[] = [
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized -- open this while signed in to the admin" }, { status: 401 });
 
   const id = request.nextUrl.searchParams.get("id");

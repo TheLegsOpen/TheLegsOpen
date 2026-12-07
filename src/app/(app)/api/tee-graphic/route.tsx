@@ -15,6 +15,7 @@ import {
 } from "@/lib/tee-graphic-layout";
 import { preparePhoto, prepareLogo, prepareBackground } from "@/lib/tee-graphic-photos";
 import type { Player, TeeTimeRound, Venue } from "@/payload-types";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Renders one tee-time group as a 1080x1350 PNG, ready to post to Instagram.
@@ -40,7 +41,7 @@ function formatDate(iso: string | null | undefined): string {
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const params = request.nextUrl.searchParams;

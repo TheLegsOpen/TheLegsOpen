@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPayload } from "payload";
 
 import configPromise from "@/payload.config";
+import { adminAuth } from "@/lib/admin-auth";
 
 /**
  * Re-times a replayed championship's live blog against the real tee sheet.
@@ -92,7 +93,7 @@ const minuteKey = (d: Date) => d.toISOString().slice(0, 16);
 
 export async function GET(request: NextRequest) {
   const payload = await getPayload({ config: configPromise });
-  const { user } = await payload.auth({ headers: request.headers });
+  const { user } = await adminAuth(payload, request.headers);
   if (!user) return NextResponse.json({ error: "Unauthorized -- open this while signed in to the admin" }, { status: 401 });
 
   const yearParam = request.nextUrl.searchParams.get("year");
