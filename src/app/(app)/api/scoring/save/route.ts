@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 
 import config from "@/payload.config";
 import { verifyScoringSession, SCORING_SESSION_COOKIE } from "@/lib/scoring-session";
+import { postgresCardLock } from "./card-lock";
 import { saveScores, SESSION_REJECTION, type HoleUpdateInput, type ScoringPayloadClient } from "./save-logic";
 
 // Each update fires Scorecards' afterChange hooks, live-blog generation included, so a chunked
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
     session,
     updates,
     typeof deviceId === "string" ? deviceId.slice(0, 64) : undefined,
+    postgresCardLock(payload),
   );
 
   // 403 only when the session itself was refused. Any other refusal (a signed card, a card not in

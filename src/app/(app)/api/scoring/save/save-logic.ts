@@ -10,11 +10,27 @@ import { buildChangeRow, holeValue, sameHoleValue, type HoleValue, type ScoreAct
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface ScoringPayloadClient {
-  findByID: (args: { collection: string; id: string }) => Promise<Record<string, unknown>>;
+  findByID: (args: { collection: string; id: string; depth?: number; req?: unknown }) => Promise<Record<string, unknown>>;
   find: (args: { collection: string; where?: unknown; limit?: number }) => Promise<{ docs: Record<string, unknown>[] }>;
-  update: (args: { collection: string; id: string; data: Record<string, unknown>; context?: Record<string, unknown> }) => Promise<Record<string, unknown>>;
-  create: (args: { collection: string; data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
+  update: (args: {
+    collection: string;
+    id: string;
+    data: Record<string, unknown>;
+    context?: Record<string, unknown>;
+    req?: unknown;
+  }) => Promise<Record<string, unknown>>;
+  create: (args: { collection: string; data: Record<string, unknown>; req?: unknown }) => Promise<Record<string, unknown>>;
 }
+
+/**
+ * Runs `work` with one scorecard held, so a second save of the same card waits until this one has
+ * finished. `work` gets the request to pass to every Payload call, which puts them all in the
+ * transaction holding the card. The route's version locks the card's row (see card-lock.ts).
+ */
+export type CardLock = <T>(scorecardId: string, work: (req: unknown) => Promise<T>) => Promise<T>;
+
+/** No lock: for the tests that save from one phone at a time. The route always passes a real one. */
+const unlocked: CardLock = (_scorecardId, work) => work(undefined);
 
 export interface HoleUpdateInput {
   scorecardId: string;
@@ -109,6 +125,7 @@ export async function saveScores(
   session: ScoringSessionPayload,
   updates: HoleUpdateInput[],
   deviceId?: string,
+  lockCard: CardLock = unlocked,
 ): Promise<SaveScoresResult> {
   const result: SaveScoresResult = { applied: [], rejected: [], conflicts: [] };
   if (updates.length === 0) return result;
@@ -118,26 +135,51 @@ export async function saveScores(
     for (const u of updates) result.rejected.push({ scorecardId: u.scorecardId, holeNumber: u.holeNumber, reason: SESSION_REJECTION });
     return result;
   }
-  const scorecardById = new Map(loaded.scorecards.map((doc) => [String(doc.id), doc]));
+  // Which cards this session may touch. Their scores are not used: each card is read again below,
+  // once it is held, so the comparison is against what is really saved at that moment.
+  const sessionCardIds = new Set(loaded.scorecards.map((doc) => String(doc.id)));
   const actor = sessionActor(session, deviceId);
 
-  /** A refused change is still logged, so the organiser sees it. Never allowed to fail the save. */
-  async function logRefused(card: Record<string, unknown>, holeNumber: number, before: HoleValue, after: HoleValue, outcome: "conflict" | "rejected-signed") {
-    try {
-      const row = buildChangeRow(card as { id: string }, { holeNumber, before, after }, outcome, "phone", actor);
-      await payload.create({ collection: "score-changes", data: row as unknown as Record<string, unknown> });
-    } catch {
-      // The log is a record, not a gate.
-    }
+  /** A refused change is still logged, so the organiser sees it. */
+  async function logRefused(
+    card: Record<string, unknown>,
+    holeNumber: number,
+    before: HoleValue,
+    after: HoleValue,
+    outcome: "conflict" | "rejected-signed",
+    req: unknown,
+  ) {
+    // Inside the card's transaction, like every other write here. Outside it, the row's foreign key
+    // would wait for the card this save is holding. A failed insert fails the save, and the phone
+    // keeps the hole and re-sends it.
+    const row = buildChangeRow(card as { id: string }, { holeNumber, before, after }, outcome, "phone", actor);
+    await payload.create({ collection: "score-changes", data: row as unknown as Record<string, unknown>, req });
   }
 
+  // One card at a time, each held from its read to its last write. Without that, two phones saving
+  // the same card at the same moment both read it before either wrote: neither saw the other's
+  // score, so neither was flagged, and the second write -- of the WHOLE holes array -- silently
+  // replaced the first (found in the 2026-12-07 two-phone test, hole 2). Different holes of one
+  // card were lost the same way. The order of a card's own updates is kept.
+  const updatesByCard = new Map<string, HoleUpdateInput[]>();
   for (const update of updates) {
-    const card = scorecardById.get(update.scorecardId);
-    if (!card || update.holeNumber < 1 || update.holeNumber > 18) {
+    if (!sessionCardIds.has(update.scorecardId) || update.holeNumber < 1 || update.holeNumber > 18) {
       result.rejected.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, reason: "not a scorecard in this group" });
       continue;
     }
+    updatesByCard.set(update.scorecardId, [...(updatesByCard.get(update.scorecardId) ?? []), update]);
+  }
 
+  for (const [scorecardId, cardUpdates] of updatesByCard) {
+    await lockCard(scorecardId, async (req) => {
+      const card = await payload.findByID({ collection: "scorecards", id: scorecardId, depth: 0, req });
+      for (const update of cardUpdates) await applyUpdate(card, update, req);
+    });
+  }
+
+  return result;
+
+  async function applyUpdate(card: Record<string, unknown>, update: HoleUpdateInput, req: unknown) {
     const holes = [...((card.holes as Record<string, unknown>[] | undefined) ?? [])];
     const index = update.holeNumber - 1;
     const stored = holeValue(holes[index] as { strokes?: number | null; noReturn?: boolean | null } | undefined);
@@ -146,22 +188,22 @@ export async function saveScores(
     // Already there: a retry, or a second phone agreeing. Nothing to write, and nothing to narrate.
     if (sameHoleValue(stored, incoming)) {
       result.applied.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, holesCompleted: card.holesCompleted as number | undefined });
-      continue;
+      return;
     }
 
     // A confirmed card belongs to the organiser now.
     if (card.signedAt) {
-      await logRefused(card, update.holeNumber, stored, incoming, "rejected-signed");
+      await logRefused(card, update.holeNumber, stored, incoming, "rejected-signed", req);
       result.rejected.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, reason: SIGNED_REJECTION });
-      continue;
+      return;
     }
 
     // Someone else -- another phone, or an admin -- changed this hole after this phone last knew
     // it. Keep what's saved and flag it, rather than let a late sync quietly write over it.
     if (update.base !== undefined && !sameHoleValue(stored, holeValue(update.base))) {
-      await logRefused(card, update.holeNumber, stored, incoming, "conflict");
+      await logRefused(card, update.holeNumber, stored, incoming, "conflict", req);
       result.conflicts.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, saved: stored });
-      continue;
+      return;
     }
 
     const wasBlank = stored.strokes == null && !stored.noReturn;
@@ -184,7 +226,7 @@ export async function saveScores(
     // Deliberately no context.suppressLiveBlog -- the opposite of admin-scoring/save's bulk
     // backfill tool. On-course entry is real-time play, so generateLiveBlogPosts (Scorecards'
     // own afterChange hook) must fire exactly as it would for an admin typing a score in live.
-    const updated = await payload.update({ collection: "scorecards", id: update.scorecardId, data: { holes }, context: { scoreActor: actor } });
+    const updated = await payload.update({ collection: "scorecards", id: update.scorecardId, data: { holes }, context: { scoreActor: actor }, req });
 
     // Fold the result back into the cached card. Every update rewrites the WHOLE holes array, and
     // the cards are fetched once before this loop -- so without this, a second update for the same
@@ -197,6 +239,4 @@ export async function saveScores(
 
     result.applied.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, holesCompleted: updated.holesCompleted as number | undefined });
   }
-
-  return result;
 }

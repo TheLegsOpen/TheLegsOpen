@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { believableEntryTime, saveScores, SESSION_REJECTION, SIGNED_REJECTION, type ScoringPayloadClient } from "./save-logic";
+import { believableEntryTime, saveScores, SESSION_REJECTION, SIGNED_REJECTION, type CardLock, type ScoringPayloadClient } from "./save-logic";
 import { generateLiveBlogPosts } from "@/lib/live-blog/generate";
 import { computeScorecardTotals } from "@/lib/scoring";
 import { createFakePayload } from "@/lib/live-blog/__fixtures__/fake-payload";
@@ -302,6 +302,58 @@ describe("saveScores", () => {
     await generateLiveBlogPosts({ doc, previousDoc, req, operation: "update", context: {} } as any);
 
     expect(rawPayload.liveBlogPosts().length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * One card at a time, like the row lock the route takes: a second save of the same card waits
+ * until the first has finished. Different cards don't wait for each other.
+ */
+function cardMutex(): CardLock {
+  const tails = new Map<string, Promise<void>>();
+  return async (scorecardId, work) => {
+    const before = tails.get(scorecardId) ?? Promise.resolve();
+    let release!: () => void;
+    tails.set(scorecardId, before.then(() => new Promise<void>((resolve) => (release = resolve))));
+    await before;
+    try {
+      return await work(undefined);
+    } finally {
+      release();
+    }
+  };
+}
+
+describe("overlapping saves from two phones", () => {
+  const blank = { strokes: null, noReturn: false };
+
+  it("flags the second of two different scores for the same hole instead of silently overwriting the first", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    const lock = cardMutex();
+    const [first, second] = await Promise.all([
+      saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 2, strokes: 6, base: blank }], "phone-1", lock),
+      saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 2, strokes: 5, base: blank }], "phone-2", lock),
+    ]);
+
+    expect(first.applied).toHaveLength(1);
+    expect(second.applied).toEqual([]);
+    expect(second.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 2, saved: { strokes: 6, noReturn: false } }]);
+    const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
+    expect((card.holes as { strokes?: number }[])[1].strokes).toBe(6);
+  });
+
+  it("keeps both phones' scores when they save different holes of the same card at once", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    const lock = cardMutex();
+    await Promise.all([
+      saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 5, strokes: 4, base: blank }], "phone-1", lock),
+      saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 6, strokes: 3, base: blank }], "phone-2", lock),
+    ]);
+
+    const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
+    const strokes = (card.holes as { strokes?: number }[]).map((h) => h.strokes);
+    expect(strokes[4]).toBe(4);
+    expect(strokes[5]).toBe(3);
   });
 });
 
