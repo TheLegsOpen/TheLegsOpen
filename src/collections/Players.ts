@@ -77,7 +77,7 @@ export const Players: CollectionConfig = {
   slug: "players",
   admin: {
     useAsTitle: "name",
-    defaultColumns: ["name", "country", "age", "previousOpens"],
+    defaultColumns: ["name", "country", "age"],
     description: "Adding a lot of players at once? Use the bulk upload tool at /admin-bulk-players instead of entering them one by one here.",
     components: {
       edit: {
@@ -152,7 +152,15 @@ export const Players: CollectionConfig = {
           "The player's playing handicap for the upcoming practice round's venue. Auto-calculated from Handicap Index above whenever that's set and the practice round's venue has its Course Rating/Slope filled in -- otherwise enter manually. Shown publicly next to this player's name on Tee Times for that day.",
       },
     },
-    { name: "previousOpens", type: "number", required: true, defaultValue: 0 },
+    {
+      name: "previousOpens",
+      type: "number",
+      required: true,
+      defaultValue: 0,
+      // Hidden: a hand-kept count of appearances from before scores were digital, 0 for every player
+      // since all years from 2013 were entered. Kept because appearance totals still add it in.
+      admin: { hidden: true },
+    },
     {
       name: "gallery",
       label: "Photo Gallery",

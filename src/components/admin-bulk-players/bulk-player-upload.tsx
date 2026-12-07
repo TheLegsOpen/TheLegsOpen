@@ -11,14 +11,13 @@ const COLUMNS = [
   "countryCode",
   "dateOfBirth",
   "championshipHandicap",
-  "previousOpens",
   "inField",
   "cdhNumber",
 ] as const;
 
-const TEMPLATE = `name,countryCode,dateOfBirth,championshipHandicap,previousOpens,inField,cdhNumber
-John Pow,SCO,29/04/1979,13,2,true,
-David Clee,SCO,29/08/1981,17,0,true,`;
+const TEMPLATE = `name,countryCode,dateOfBirth,championshipHandicap,inField,cdhNumber
+John Pow,SCO,29/04/1979,13,true,
+David Clee,SCO,29/08/1981,17,true,`;
 
 const VALID_COUNTRY_CODES = new Set(COUNTRIES.map((c) => c.code));
 
@@ -28,7 +27,6 @@ interface ParsedRow {
   countryCode?: string;
   dateOfBirth?: string;
   championshipHandicap?: number;
-  previousOpens?: number;
   inField?: boolean;
   cdhNumber?: string;
   errors: string[];
@@ -119,7 +117,6 @@ function parseRows(text: string): ParsedRow[] {
       countryCode,
       dateOfBirth,
       championshipHandicap: numberField("championshiphandicap"),
-      previousOpens: numberField("previousopens"),
       inField: raw.infield?.trim() ? parseBoolean(raw.infield) : undefined,
       cdhNumber: raw.cdhnumber?.trim() || undefined,
       errors,
@@ -163,7 +160,6 @@ export function BulkPlayerUpload() {
             countryCode: r.countryCode,
             dateOfBirth: r.dateOfBirth,
             championshipHandicap: r.championshipHandicap,
-            previousOpens: r.previousOpens,
             inField: r.inField,
             cdhNumber: r.cdhNumber,
           })),
@@ -214,7 +210,7 @@ export function BulkPlayerUpload() {
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={10}
-        placeholder="name,countryCode,dateOfBirth,championshipHandicap,previousOpens,inField,cdhNumber"
+        placeholder="name,countryCode,dateOfBirth,championshipHandicap,inField,cdhNumber"
         className="w-full border border-surface-dark-foreground/20 bg-surface-dark-foreground/5 p-3 font-mono text-sm text-surface-dark-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
 
@@ -231,7 +227,6 @@ export function BulkPlayerUpload() {
                   <th className="px-3 py-2">Country</th>
                   <th className="px-3 py-2">DOB</th>
                   <th className="px-3 py-2">Handicap</th>
-                  <th className="px-3 py-2">Prev. Opens</th>
                   <th className="px-3 py-2">In Field</th>
                   <th className="px-3 py-2">Issues</th>
                 </tr>
@@ -246,7 +241,6 @@ export function BulkPlayerUpload() {
                     <td className="px-3 py-2">{row.countryCode ?? "SCO"}</td>
                     <td className="px-3 py-2">{row.raw.dateofbirth || "—"}</td>
                     <td className="px-3 py-2">{row.championshipHandicap === undefined ? "—" : formatHandicap(row.championshipHandicap)}</td>
-                    <td className="px-3 py-2">{row.previousOpens ?? "—"}</td>
                     <td className="px-3 py-2">{row.inField === undefined ? "—" : row.inField ? "Yes" : "No"}</td>
                     <td className="px-3 py-2 text-xs text-destructive">{row.errors.join("; ")}</td>
                   </tr>
