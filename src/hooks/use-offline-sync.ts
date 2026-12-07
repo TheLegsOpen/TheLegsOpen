@@ -18,6 +18,8 @@ export interface SyncNotice {
   kind: "conflict" | "signed";
   /** The score the server kept (conflict only). */
   saved?: { strokes: number | null; noReturn: boolean };
+  /** Who saved the score that was kept (conflict only). Absent from an older server: read as a phone. */
+  savedBy?: "phone" | "organiser";
   /** The score this phone tried to save. */
   refused: { strokes?: number; noReturn: boolean };
 }
@@ -41,7 +43,7 @@ interface SaveResponse {
   applied: { scorecardId: string; holeNumber: number }[];
   rejected: { scorecardId: string; holeNumber: number; reason: string }[];
   /** Absent from a server still running the code from before conflicts were checked. */
-  conflicts?: { scorecardId: string; holeNumber: number; saved: { strokes: number | null; noReturn: boolean } }[];
+  conflicts?: { scorecardId: string; holeNumber: number; saved: { strokes: number | null; noReturn: boolean }; savedBy?: "phone" | "organiser" }[];
 }
 
 /**

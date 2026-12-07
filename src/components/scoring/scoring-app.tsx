@@ -796,7 +796,9 @@ function NoticeBanner({
     >
       {notices.slice(-3).map((n) => (
         <span key={`${n.kind}:${n.scorecardId}:${n.holeNumber}`}>
-          {n.kind === "conflict"
+          {n.kind === "conflict" && n.savedBy === "organiser"
+            ? `${surname(n.scorecardId)}, hole ${n.holeNumber}: the organiser has changed it to ${score(n.saved)}, so your ${score(n.refused)} wasn't saved.`
+            : n.kind === "conflict"
             ? `${surname(n.scorecardId)}, hole ${n.holeNumber}: another phone already saved ${score(n.saved)}, so your ${score(n.refused)} wasn't saved. The organiser will check. Type over it to change it.`
             : `${surname(n.scorecardId)}'s card is signed, so hole ${n.holeNumber} wasn't changed. Ask the organiser.`}
         </span>

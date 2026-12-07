@@ -11,7 +11,7 @@ import { buildChangeRow, holeValue, sameHoleValue, type HoleValue, type ScoreAct
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface ScoringPayloadClient {
   findByID: (args: { collection: string; id: string; depth?: number; req?: unknown }) => Promise<Record<string, unknown>>;
-  find: (args: { collection: string; where?: unknown; limit?: number }) => Promise<{ docs: Record<string, unknown>[] }>;
+  find: (args: { collection: string; where?: unknown; sort?: string; limit?: number; req?: unknown }) => Promise<{ docs: Record<string, unknown>[] }>;
   update: (args: {
     collection: string;
     id: string;
@@ -50,8 +50,11 @@ export interface HoleUpdateInput {
 export interface SaveScoresResult {
   applied: { scorecardId: string; holeNumber: number; holesCompleted?: number }[];
   rejected: { scorecardId: string; holeNumber: number; reason: string }[];
-  /** Holes not saved because the server already holds a different score from someone else. `saved` is that score. */
-  conflicts: { scorecardId: string; holeNumber: number; saved: HoleValue }[];
+  /**
+   * Holes not saved because the server already holds a different score from someone else. `saved`
+   * is that score, and `savedBy` whether a phone or the organiser saved it, so the phone can say which.
+   */
+  conflicts: { scorecardId: string; holeNumber: number; saved: HoleValue; savedBy: "phone" | "organiser" }[];
 }
 
 export const SESSION_REJECTION = "session no longer valid -- log in again";
@@ -113,6 +116,23 @@ export async function loadSessionScorecards(payload: ScoringPayloadClient, sessi
     limit: playerIds.length + 5,
   });
   return { round, group, scorecards: scorecards.docs };
+}
+
+/**
+ * Whether the score a phone just clashed with was saved by a phone or by the organiser (the admin
+ * field or the admin-scoring tool), from the hole's last applied change in the log. A hole with
+ * no logged change counts as a phone's. Only runs on a conflict, so it costs nothing normally.
+ */
+async function whoSavedHole(payload: ScoringPayloadClient, scorecardId: unknown, holeNumber: number, req: unknown): Promise<"phone" | "organiser"> {
+  const last = await payload.find({
+    collection: "score-changes",
+    where: { and: [{ scorecard: { equals: scorecardId } }, { holeNumber: { equals: holeNumber } }, { outcome: { equals: "applied" } }] },
+    sort: "-changedAt",
+    limit: 1,
+    req,
+  });
+  const source = last.docs[0]?.source;
+  return source === "admin" || source === "admin-tool" ? "organiser" : "phone";
 }
 
 /** Who this session is, for the score-change log. */
@@ -202,7 +222,8 @@ export async function saveScores(
     // it. Keep what's saved and flag it, rather than let a late sync quietly write over it.
     if (update.base !== undefined && !sameHoleValue(stored, holeValue(update.base))) {
       await logRefused(card, update.holeNumber, stored, incoming, "conflict", req);
-      result.conflicts.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, saved: stored });
+      const savedBy = await whoSavedHole(payload, card.id, update.holeNumber, req);
+      result.conflicts.push({ scorecardId: update.scorecardId, holeNumber: update.holeNumber, saved: stored, savedBy });
       return;
     }
 

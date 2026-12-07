@@ -229,12 +229,24 @@ describe("saveScores", () => {
     const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 5, base: null }], "phone-2");
 
     expect(result.applied).toEqual([]);
-    expect(result.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 7, saved: { strokes: 4, noReturn: false } }]);
+    expect(result.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 7, saved: { strokes: 4, noReturn: false }, savedBy: "phone" }]);
     const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
     expect((card.holes as { strokes?: number }[])[6].strokes).toBe(4);
     const logged = (await payload.find({ collection: "score-changes" })).docs;
     expect(logged).toHaveLength(1);
     expect(logged[0]).toMatchObject({ holeNumber: 7, before: "4", after: "5", outcome: "conflict", deviceId: "phone-2" });
+  });
+
+  it("says when the score it kept was the organiser's, so the phone doesn't blame another phone", async () => {
+    const { payload, sessionA, scorecardAId } = seedFixture();
+    await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 6, base: null }], "phone-1");
+    // The fake runs no hooks, so log the organiser's correction the way Scorecards' afterChange would.
+    await payload.create({
+      collection: "score-changes",
+      data: { scorecard: scorecardAId, holeNumber: 7, before: "–", after: "6", outcome: "applied", source: "admin", changedAt: "2026-08-13T10:00:00.000Z" },
+    });
+    const result = await saveScores(payload, sessionA, [{ scorecardId: scorecardAId, holeNumber: 7, strokes: 5, base: null }], "phone-2");
+    expect(result.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 7, saved: { strokes: 6, noReturn: false }, savedBy: "organiser" }]);
   });
 
   it("applies a change whose base matches what's saved -- the scorer correcting their own score", async () => {
@@ -337,7 +349,7 @@ describe("overlapping saves from two phones", () => {
 
     expect(first.applied).toHaveLength(1);
     expect(second.applied).toEqual([]);
-    expect(second.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 2, saved: { strokes: 6, noReturn: false } }]);
+    expect(second.conflicts).toEqual([{ scorecardId: scorecardAId, holeNumber: 2, saved: { strokes: 6, noReturn: false }, savedBy: "phone" }]);
     const card = await payload.findByID({ collection: "scorecards", id: scorecardAId });
     expect((card.holes as { strokes?: number }[])[1].strokes).toBe(6);
   });
