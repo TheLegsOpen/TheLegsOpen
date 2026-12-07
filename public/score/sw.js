@@ -5,7 +5,7 @@
 // build-time precache-manifest injection, which is a real compatibility risk with Turbopack.
 // Runtime-only caching sidesteps that entirely -- nothing here depends on the bundler.
 
-const SHELL_CACHE = "legs-open-score-shell-v3";
+const SHELL_CACHE = "legs-open-score-shell-v4";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -29,6 +29,12 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return; // scoring API responses are never cached -- always live or fail honestly
 
   if (url.pathname === "/score/leaderboard") return; // deliberately uncached -- offline should read as "no connection", not stale standings
+
+  // The organiser's group picker is an admin page: it needs the admin sign-in cookie, and a
+  // page load re-sent from here arrived without it accepted (Payload only takes that cookie on
+  // requests it can tell are from this site), so it bounced back to /score/login every time.
+  // It has no use offline either, so the browser loads it directly.
+  if (url.pathname === "/score/groups") return;
 
   // Content-hashed assets only. These can never go stale -- a new build changes the filename -- so
   // serving them from cache without asking the network is free.
