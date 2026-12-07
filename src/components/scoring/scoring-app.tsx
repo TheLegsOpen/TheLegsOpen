@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -659,12 +658,17 @@ export function ScoringApp({
           ) : null}
           <div className="flex items-center gap-2 text-xs">
             <SyncStatus pendingCount={pendingCount} syncing={syncing} />
-            <Link
+            {/* A plain link, not next/link, here and on Switch below. Coming back with the phone's
+                Back button after a next/link navigation re-showed the card the router had kept from
+                the first visit: holes already scored came back blank and entry restarted at hole 1
+                (found 2026-12-07). A full page load hands Back to the browser, which reloads the
+                card or restores the page exactly as it was left. */}
+            <a
               href="/score/leaderboard"
               className="font-semibold uppercase tracking-wide text-primary-foreground/70 hover:text-primary-foreground"
             >
               Board
-            </Link>
+            </a>
             {canSwitchGroup ? <SwitchGroupLink /> : null}
             {HolePicker}
           </div>
@@ -810,12 +814,13 @@ function NoticeBanner({
 
 function SwitchGroupLink() {
   return (
-    <Link
+    // A full page load, not next/link: see the Board link.
+    <a
       href="/score/groups"
       className="text-sm font-semibold uppercase tracking-wide text-primary-foreground/70 hover:text-primary-foreground"
     >
       Switch
-    </Link>
+    </a>
   );
 }
 
