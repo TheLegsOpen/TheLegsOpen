@@ -3,6 +3,7 @@ import { getPayload } from "payload";
 
 import config from "@/payload.config";
 import { issueGroupSessionResponse } from "@/lib/scoring-group-session";
+import { clientIp, pinLockedOut, recordPinFailure } from "@/lib/scoring/pin-attempts";
 import type { TeeTimeRound } from "@/payload-types";
 
 /**
@@ -21,6 +22,11 @@ export async function POST(request: Request) {
   }
 
   const payload = await getPayload({ config });
+
+  const ip = clientIp(request.headers);
+  if (await pinLockedOut(payload, ip)) {
+    return NextResponse.json({ error: "Too many wrong PINs. Wait 15 minutes, or ask the organiser for help." }, { status: 429 });
+  }
 
   const rounds = await payload.find({
     collection: "tee-time-rounds",
@@ -43,6 +49,7 @@ export async function POST(request: Request) {
   const championshipId = isChampionshipRound ? rawChampionshipId : undefined;
 
   if (!round || !group) {
+    await recordPinFailure(payload, ip);
     return NextResponse.json({ error: "That PIN wasn't recognised. Check with the organiser and try again." }, { status: 401 });
   }
 
