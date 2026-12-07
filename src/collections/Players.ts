@@ -159,7 +159,7 @@ export const Players: CollectionConfig = {
       defaultValue: 0,
       // Hidden: a hand-kept count of appearances from before scores were digital, 0 for every player
       // since all years from 2013 were entered. Kept because appearance totals still add it in.
-      admin: { hidden: true },
+      admin: { hidden: true, disableListColumn: true },
     },
     {
       name: "gallery",
