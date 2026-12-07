@@ -96,7 +96,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
 
   const entry = mainLeaderboard.find((e) => e.player.id === player.id);
   const winYears = results.filter((r) => r.finish === "Winner").map((r) => r.year);
-  const debutYear = results.length > 0 ? Math.min(...results.map((r) => r.year)) : player.debutYear;
+  const debutYear = results.length > 0 ? Math.min(...results.map((r) => r.year)) : undefined;
 
   // "1 - 2015, 2016" rather than just "Winner" -- makes a repeat best finish (e.g. winning twice) visible at a glance instead of collapsing to one word.
   //
@@ -154,7 +154,6 @@ export async function PlayerDetail({ slug }: { slug: string }) {
 
   const stats: { label: string; value: string | number }[] = [
     { label: "Age", value: player.ageAtChampionship ?? "—" },
-    ...(player.turnedPro ? [{ label: "Turned Pro", value: player.turnedPro }] : []),
     ...(debutYear ? [{ label: "Legs Open Debut", value: debutYear }] : []),
     { label: "Championship Handicap", value: player.championshipHandicap === undefined ? "—" : formatHandicap(player.championshipHandicap) },
     // player.previousOpens is the hand-maintained pre-digital-era count; results (already
@@ -171,7 +170,7 @@ export async function PlayerDetail({ slug }: { slug: string }) {
   // Best finish moves to the bottom-right slot when there are no wins to show there.
   const mobileStats: { label: string; value: string | number }[] = [
     { label: "Age", value: player.ageAtChampionship ?? "—" },
-    ...(debutYear ? [{ label: "Legs Open Debut", value: debutYear }] : player.turnedPro ? [{ label: "Turned Pro", value: player.turnedPro }] : []),
+    ...(debutYear ? [{ label: "Legs Open Debut", value: debutYear }] : []),
     { label: "Handicap", value: player.championshipHandicap === undefined ? "—" : formatHandicap(player.championshipHandicap) },
     { label: "Previous Opens", value: player.previousOpens + results.length },
   ];

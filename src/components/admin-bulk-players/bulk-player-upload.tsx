@@ -12,15 +12,13 @@ const COLUMNS = [
   "dateOfBirth",
   "championshipHandicap",
   "previousOpens",
-  "turnedPro",
-  "debutYear",
   "inField",
   "cdhNumber",
 ] as const;
 
-const TEMPLATE = `name,countryCode,dateOfBirth,championshipHandicap,previousOpens,turnedPro,debutYear,inField,cdhNumber
-John Pow,SCO,29/04/1979,13,2,,,true,
-David Clee,SCO,29/08/1981,17,0,,,true,`;
+const TEMPLATE = `name,countryCode,dateOfBirth,championshipHandicap,previousOpens,inField,cdhNumber
+John Pow,SCO,29/04/1979,13,2,true,
+David Clee,SCO,29/08/1981,17,0,true,`;
 
 const VALID_COUNTRY_CODES = new Set(COUNTRIES.map((c) => c.code));
 
@@ -31,8 +29,6 @@ interface ParsedRow {
   dateOfBirth?: string;
   championshipHandicap?: number;
   previousOpens?: number;
-  turnedPro?: number;
-  debutYear?: number;
   inField?: boolean;
   cdhNumber?: string;
   errors: string[];
@@ -124,8 +120,6 @@ function parseRows(text: string): ParsedRow[] {
       dateOfBirth,
       championshipHandicap: numberField("championshiphandicap"),
       previousOpens: numberField("previousopens"),
-      turnedPro: numberField("turnedpro"),
-      debutYear: numberField("debutyear"),
       inField: raw.infield?.trim() ? parseBoolean(raw.infield) : undefined,
       cdhNumber: raw.cdhnumber?.trim() || undefined,
       errors,
@@ -170,8 +164,6 @@ export function BulkPlayerUpload() {
             dateOfBirth: r.dateOfBirth,
             championshipHandicap: r.championshipHandicap,
             previousOpens: r.previousOpens,
-            turnedPro: r.turnedPro,
-            debutYear: r.debutYear,
             inField: r.inField,
             cdhNumber: r.cdhNumber,
           })),
@@ -222,7 +214,7 @@ export function BulkPlayerUpload() {
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={10}
-        placeholder="name,countryCode,dateOfBirth,championshipHandicap,previousOpens,turnedPro,debutYear,inField,cdhNumber"
+        placeholder="name,countryCode,dateOfBirth,championshipHandicap,previousOpens,inField,cdhNumber"
         className="w-full border border-surface-dark-foreground/20 bg-surface-dark-foreground/5 p-3 font-mono text-sm text-surface-dark-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       />
 

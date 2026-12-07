@@ -12,8 +12,6 @@ export interface Player {
   championshipHandicap?: number;
   practiceHandicap?: number;
   previousOpens: number;
-  turnedPro?: number;
-  debutYear?: number;
   photoUrl?: string;
   gallery?: PlayerGalleryPhoto[];
   featuredArticleSlugs?: string[];

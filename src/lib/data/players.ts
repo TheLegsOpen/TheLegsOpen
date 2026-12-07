@@ -27,8 +27,6 @@ export function mapPlayer(doc: PayloadPlayer): Player {
     championshipHandicap: doc.championshipHandicap ?? undefined,
     practiceHandicap: doc.practiceHandicap ?? undefined,
     previousOpens: doc.previousOpens,
-    turnedPro: doc.turnedPro ?? undefined,
-    debutYear: doc.debutYear ?? undefined,
     photoUrl: mediaUrl(doc.photo),
     gallery: (doc.gallery ?? []).map((photo) => ({ imageUrl: mediaUrl(photo.image), caption: photo.caption ?? undefined })),
     featuredArticleSlugs: (doc.featuredArticles ?? [])

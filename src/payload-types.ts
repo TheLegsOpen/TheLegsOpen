@@ -215,8 +215,6 @@ export interface Player {
   championshipHandicap?: number | null;
   practiceHandicap?: number | null;
   previousOpens: number;
-  turnedPro?: number | null;
-  debutYear?: number | null;
   gallery?: { image: string | Media; caption?: string | null; id?: string | null }[] | null;
   featuredArticles?: (string | Article)[] | null;
   inField?: boolean | null;

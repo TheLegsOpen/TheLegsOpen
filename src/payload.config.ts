@@ -127,6 +127,20 @@ export default buildConfig({
     const pool = (payload.db as unknown as { pool?: Pool }).pool;
     if (pool && process.env.VERCEL) attachDatabasePool(pool);
   },
+  /**
+   * The sites allowed to use the admin sign-in cookie. With this list empty, Payload accepted the
+   * cookie from any website, so a link elsewhere to one of the admin tools that change data from a
+   * plain address (resetting a championship, say) would have run as whoever was signed in. Now a
+   * request from another site is refused: Payload checks the Origin header against this list, or,
+   * where a browser sends none, asks it to be same-site. Branch previews add their own address.
+   */
+  csrf: [
+    "https://thelegsopen.com",
+    "https://www.thelegsopen.com",
+    "http://localhost:3000",
+    "http://192.168.0.37:3000",
+    ...[process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].filter((host): host is string => Boolean(host)).map((host) => `https://${host}`),
+  ],
   admin: {
     user: Users.slug,
     importMap: {

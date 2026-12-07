@@ -10,8 +10,6 @@ interface BulkPlayerRow {
   dateOfBirth?: string;
   championshipHandicap?: number;
   previousOpens?: number;
-  turnedPro?: number;
-  debutYear?: number;
   inField?: boolean;
   cdhNumber?: string;
 }
@@ -49,8 +47,6 @@ export async function POST(request: NextRequest) {
     if (row.dateOfBirth) data.dateOfBirth = row.dateOfBirth;
     if (row.championshipHandicap !== undefined) data.championshipHandicap = row.championshipHandicap;
     if (row.previousOpens !== undefined) data.previousOpens = row.previousOpens;
-    if (row.turnedPro !== undefined) data.turnedPro = row.turnedPro;
-    if (row.debutYear !== undefined) data.debutYear = row.debutYear;
     if (row.inField !== undefined) data.inField = row.inField;
     if (row.cdhNumber) data.cdhNumber = row.cdhNumber;
 

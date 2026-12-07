@@ -18,6 +18,25 @@ const nextConfig = {
   // the-legs-open.vercel.app at the same moment, see the `revalidate` comments in
   // src/app/(app)/page.tsx and friends). thelegsopen.com (apex, no www) is the canonical domain --
   // redirect the other two into it so all real traffic (and cache-warming) lands on one hostname.
+  // Stops every response saying "X-Powered-By: Next.js, Payload" (withPayload adds Payload's only
+  // when this is left on), which told anyone probing the site what to try.
+  poweredByHeader: false,
+  // Only this site may show its pages in a frame (so the admin can't be framed by another site to
+  // trick a click), browsers mustn't guess file types, and other sites see only the domain a
+  // visitor came from, not the full address.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       {
