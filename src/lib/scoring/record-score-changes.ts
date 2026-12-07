@@ -13,10 +13,15 @@ import type { Scorecard } from "@/payload-types";
  * like suppressLiveBlog -- see Players.ts on why not req.context). With none, it was a save in the
  * Payload admin, so the signed-in user is recorded.
  *
- * Written without `req`, so outside the scorecard's own transaction, and never thrown: a log row
- * that fails to write must not take a score down with it. The cost is that a scorecard save which
- * fails after this point leaves a log row for a change that didn't land -- rare, and visible,
- * because the card itself will disagree.
+ * Written with `req`, inside the scorecard's own transaction. It was first written without, so a
+ * failed log row couldn't take a score down -- but the row's foreign key to the scorecard then had
+ * to wait for the save's transaction to finish, while the save waited for this hook: every score
+ * edit hung until the function timed out, from the phone, the admin and the Group Scoring tool
+ * alike (found in the 2026-12-07 two-phone test, before any real round used it).
+ *
+ * Errors are not caught. Inside the transaction a failed insert aborts it, and swallowing that would
+ * let the save report success for a score Postgres then rolls back. Failing loudly keeps the hole
+ * queued on the phone, which re-sends it.
  */
 export const recordScoreChanges: CollectionAfterChangeHook<Scorecard> = async ({ doc, previousDoc, req, operation, context }) => {
   if (operation !== "update") return doc;
@@ -28,15 +33,12 @@ export const recordScoreChanges: CollectionAfterChangeHook<Scorecard> = async ({
   const email = (req.user as { email?: unknown } | null | undefined)?.email;
   const name = actor?.name ?? (typeof email === "string" ? email : undefined);
 
-  try {
-    for (const change of changes) {
-      await req.payload.create({
-        collection: "score-changes",
-        data: buildChangeRow(doc, change, "applied", source, { name, playerId: actor?.playerId, deviceId: actor?.deviceId }) as never,
-      });
-    }
-  } catch (err) {
-    req.payload.logger.error({ err, scorecard: doc.id }, "Could not write the score-change log");
+  for (const change of changes) {
+    await req.payload.create({
+      collection: "score-changes",
+      data: buildChangeRow(doc, change, "applied", source, { name, playerId: actor?.playerId, deviceId: actor?.deviceId }) as never,
+      req,
+    });
   }
   return doc;
 };

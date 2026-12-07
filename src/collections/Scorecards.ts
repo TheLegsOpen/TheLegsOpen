@@ -302,7 +302,7 @@ export const Scorecards: CollectionConfig = {
             }
             data.teeTime = teeTime;
           } else {
-            const round = (await req.payload.findByID({ collection: "tee-time-rounds", id: teeTimeRoundId, depth: 0 }).catch(() => undefined)) as
+            const round = (await req.payload.findByID({ collection: "tee-time-rounds", id: teeTimeRoundId, depth: 0, req }).catch(() => undefined)) as
               | TeeTimeRound
               | undefined;
             const group = round?.groups?.find((g) => (g.players ?? []).some((p) => (typeof p === "object" ? p.id : p) == playerId));
@@ -322,7 +322,7 @@ export const Scorecards: CollectionConfig = {
             const venueId = typeof championship.venue === "object" ? championship.venue?.id : championship.venue;
             venue = venueId ? ((await req.payload.findByID({ collection: "venues", id: venueId })) as Venue) : null;
           } else {
-            const round = (await req.payload.findByID({ collection: "tee-time-rounds", id: teeTimeRoundId })) as TeeTimeRound;
+            const round = (await req.payload.findByID({ collection: "tee-time-rounds", id: teeTimeRoundId, req })) as TeeTimeRound;
             const venueId = typeof round.venue === "object" ? round.venue?.id : round.venue;
             venue = venueId ? ((await req.payload.findByID({ collection: "venues", id: venueId })) as Venue) : null;
           }
